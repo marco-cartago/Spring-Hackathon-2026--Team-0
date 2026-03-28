@@ -1,0 +1,6 @@
+daily_demand.parquet 
+inter_warehouse_shipments.parquet
+products.parquet
+warehouse_distances.parquet
+warehouse_product_config.parquet
+warehouses.parquet
