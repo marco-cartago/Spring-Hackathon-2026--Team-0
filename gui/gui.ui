@@ -1,0 +1,110 @@
+<?xml version='1.0' encoding='utf-8'?>
+<interface version="1.5" author="PygubuDesigner 0.41.4">
+  <project>
+    <settings />
+    <customwidgets />
+    <resources />
+  </project>
+  <object class="ttk.Frame" id="master" named="True">
+    <property name="height">600</property>
+    <property name="width">800</property>
+    <layout manager="pack">
+      <property name="side">top</property>
+    </layout>
+    <child>
+      <object class="ttk.Notebook" id="notebook" named="True">
+        <property name="height">200</property>
+        <property name="padding">5</property>
+        <property name="width">400</property>
+        <layout manager="pack">
+          <property name="expand">false</property>
+          <property name="fill">y</property>
+          <property name="side">left</property>
+        </layout>
+        <child>
+          <object class="ttk.Notebook.Tab" id="warehouse_tab" named="True">
+            <property name="text" translatable="yes">Warehouse</property>
+            <child>
+              <object class="ttk.Frame" id="frame2">
+                <property name="height">200</property>
+                <property name="padding">5</property>
+                <property name="width">200</property>
+                <layout manager="pack">
+                  <property name="side">top</property>
+                </layout>
+                <child>
+                  <object class="tk.Message" id="message_warehouse" named="True">
+                    <property name="anchor">nw</property>
+                    <property name="width">300</property>
+                    <layout manager="pack">
+                      <property name="anchor">nw</property>
+                      <property name="side">top</property>
+                    </layout>
+                  </object>
+                </child>
+                <child>
+                  <object class="ttk.Button" id="export_warehouse" named="True">
+                    <property name="command" type="command" cbtype="simple">export_warehouse_fn</property>
+                    <property name="text" translatable="yes">Export</property>
+                    <bind sequence="&lt;ButtonPress&gt;" handler="callback" add="" />
+                    <layout manager="pack">
+                      <property name="anchor">se</property>
+                      <property name="side">bottom</property>
+                    </layout>
+                  </object>
+                </child>
+              </object>
+            </child>
+          </object>
+        </child>
+        <child>
+          <object class="ttk.Notebook.Tab" id="forecast_tab" named="True">
+            <property name="text" translatable="yes">Forecast</property>
+            <child>
+              <object class="ttk.Frame" id="frame3">
+                <property name="height">200</property>
+                <property name="padding">5</property>
+                <property name="width">200</property>
+                <layout manager="pack">
+                  <property name="side">top</property>
+                </layout>
+                <child>
+                  <object class="tk.Message" id="message_forecast" named="True">
+                    <layout manager="pack">
+                      <property name="anchor">nw</property>
+                      <property name="expand">true</property>
+                      <property name="fill">x</property>
+                      <property name="side">left</property>
+                    </layout>
+                  </object>
+                </child>
+                <child>
+                  <object class="ttk.Button" id="export_forecast" named="True">
+                    <property name="command" type="command" cbtype="simple">export_forecast_fn</property>
+                    <property name="text" translatable="yes">Export</property>
+                    <bind sequence="&lt;ButtonPress&gt;" handler="callback" add="" />
+                    <layout manager="pack">
+                      <property name="anchor">se</property>
+                      <property name="side">bottom</property>
+                    </layout>
+                  </object>
+                </child>
+              </object>
+            </child>
+          </object>
+        </child>
+      </object>
+    </child>
+    <child>
+      <object class="tk.Canvas" id="canvas" named="True">
+        <property name="height">400</property>
+        <property name="relief">flat</property>
+        <property name="width">300</property>
+        <bind sequence="&lt;1&gt;" handler="on_canvas_click" add="" />
+        <layout manager="pack">
+          <property name="side">right</property>
+        </layout>
+      </object>
+    </child>
+  </object>
+</interface>
