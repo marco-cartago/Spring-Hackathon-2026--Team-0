@@ -178,10 +178,10 @@ class WindowedApp(object):
 if __name__ == "__main__":
 
     # Interface specification
-    ui_file = os.path.join(os.path.dirname(__file__), 'gui3.ui')
+    ui_file = os.path.join(os.path.dirname(__file__), 'gui.ui')
 
     # Load the database from the data folder
-    database = load_tabular_dataset("./data", "./schema.json")
+    database = load_tabular_dataset("./data", "./data/schema.json")
     
     root = tk.Tk()
     root.title("Demo")

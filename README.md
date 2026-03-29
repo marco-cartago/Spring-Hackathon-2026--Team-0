@@ -3,14 +3,10 @@
 Predict, Plan, Deliver – Reinventing the Supply Chain with AI
 Spring Hackathon 2026 – AI Ecosystem, Trieste
 
-___
-
 ## Description
 
 This repository holds the end‑to‑end solution proposal for the Novalia & Cybertech supply‑chain challenge.
 
-
-___
 
 ## Build and run!
 
@@ -20,3 +16,9 @@ The project runs on python 3.13, before running install the required dependencie
 pip install -r requirements.txt
 ```
 
+Inside the `data` folder should be contained the raw `.parquet` files and the schema specification.
+For executing the gui run from the base folder
+
+```bash
+python ./gui/ui.py
+```
