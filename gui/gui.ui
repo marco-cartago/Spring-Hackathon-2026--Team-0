@@ -46,7 +46,6 @@
                   <object class="ttk.Button" id="export_warehouse" named="True">
                     <property name="command" type="command" cbtype="simple">export_warehouse_fn</property>
                     <property name="text" translatable="yes">Export</property>
-                    <bind sequence="&lt;ButtonPress&gt;" handler="callback" add="" />
                     <layout manager="pack">
                       <property name="anchor">se</property>
                       <property name="side">bottom</property>
@@ -82,7 +81,6 @@
                   <object class="ttk.Button" id="export_forecast" named="True">
                     <property name="command" type="command" cbtype="simple">export_forecast_fn</property>
                     <property name="text" translatable="yes">Export</property>
-                    <bind sequence="&lt;ButtonPress&gt;" handler="callback" add="" />
                     <layout manager="pack">
                       <property name="anchor">se</property>
                       <property name="side">bottom</property>

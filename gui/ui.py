@@ -61,7 +61,7 @@ def load_tabular_dataset(base_path: str, schema_path: str) -> dict:
 class WindowedApp(object):
 
 
-    def __init__(self, ui_file, master, database):
+    def __init__(self, ui_file_path, master, database):
 
         """
         Constructor for the window. Takes as input:
@@ -73,7 +73,7 @@ class WindowedApp(object):
         """
         # Inits the window schema with pygubu
         self.builder = pygubu.Builder()
-        self.builder.add_from_file(ui_file)
+        self.builder.add_from_file(ui_file_path)
 
         self.root = self.builder.get_object('master', master) or master
         self.canvas = self.builder.get_object('canvas', master)
@@ -104,7 +104,7 @@ class WindowedApp(object):
 
         coords = [self.warehouses_positions[wh] for wh in self.warehouses_positions]
         lats = [c[0] for c in coords]
-        lons = [-c[1] for c in coords]
+        lons = [c[1] for c in coords]
 
         range_scale_x = max(lons) - min(lons)
         range_scale_y = max(lats) - min(lats)
@@ -115,12 +115,14 @@ class WindowedApp(object):
             x = border + sq - ((lon - min(lons)) / range_scale_x) * sq
             y = border + sq - ((lat - min(lats)) / range_scale_y) * sq
             r, g, b = [random.randint(0, 100) for _ in range(3)]
+            
             col = f'#{r:02x}{g:02x}{b:02x}'
             oid = self.canvas.create_oval(
                 x - radius, y - radius,
                 x + radius, y + radius,
                 fill=col, outline=""
             )
+
             self.warehouses_oid[oid] = wh
 
 
@@ -178,12 +180,12 @@ class WindowedApp(object):
 if __name__ == "__main__":
 
     # Interface specification
-    ui_file = os.path.join(os.path.dirname(__file__), 'gui.ui')
+    ui_file_path = './gui/gui.ui'
 
     # Load the database from the data folder
     database = load_tabular_dataset("./data", "./data/schema.json")
-    
     root = tk.Tk()
     root.title("Demo")
-    app = WindowedApp(ui_file, root, database)
+
+    app = WindowedApp(ui_file_path, root, database)
     root.mainloop()
