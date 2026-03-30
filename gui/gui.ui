@@ -119,6 +119,16 @@
                     </child>
                   </object>
                 </child>
+                <child>
+                  <object class="ttk.Checkbutton" id="export_all_warehouse" named="True">
+                    <property name="command" type="command" cbtype="simple">export_all_warehouse_fn</property>
+                    <property name="text" translatable="yes">Export all</property>
+                    <layout manager="pack">
+                      <property name="anchor">s</property>
+                      <property name="side">bottom</property>
+                    </layout>
+                  </object>
+                </child>
               </object>
             </child>
           </object>
@@ -164,8 +174,8 @@
                   <object class="tk.Message" id="message_forecast" named="True">
                     <layout manager="pack">
                       <property name="anchor">nw</property>
-                      <property name="expand">true</property>
-                      <property name="fill">x</property>
+                      <property name="expand">True</property>
+                      <property name="fill">both</property>
                       <property name="side">left</property>
                     </layout>
                   </object>
@@ -176,6 +186,16 @@
                     <property name="text" translatable="yes">Export</property>
                     <layout manager="pack">
                       <property name="anchor">se</property>
+                      <property name="side">bottom</property>
+                    </layout>
+                  </object>
+                </child>
+                <child>
+                  <object class="ttk.Checkbutton" id="export_al_forecast" named="True">
+                    <property name="command" type="command" cbtype="simple">export_al_forecast_fn</property>
+                    <property name="text" translatable="yes">Export all</property>
+                    <layout manager="pack">
+                      <property name="anchor">s</property>
                       <property name="side">bottom</property>
                     </layout>
                   </object>
@@ -210,6 +230,15 @@
                     <layout manager="pack">
                       <property name="fill">both</property>
                       <property name="side">top</property>
+                    </layout>
+                  </object>
+                </child>
+                <child>
+                  <object class="ttk.Checkbutton" id="export_all_optimizer" named="True">
+                    <property name="command" type="command" cbtype="simple">export_all_optimizer_fn</property>
+                    <property name="text" translatable="yes">Export all</property>
+                    <layout manager="pack">
+                      <property name="side">bottom</property>
                     </layout>
                   </object>
                 </child>

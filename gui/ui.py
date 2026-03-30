@@ -75,6 +75,7 @@ class WindowedApp(object):
         self.builder = pygubu.Builder()
         self.builder.add_from_file(ui_file_path)
 
+        # Main widgets
         self.root = self.builder.get_object('master', master) or master
         self.canvas = self.builder.get_object('canvas', master)
         self.treeview = self.builder.get_object('optimizer_treeview', master)
@@ -88,14 +89,20 @@ class WindowedApp(object):
         self.warehouses_positions = dict(
             zip(self.warehouses["warehouse_id"], zip(self.warehouses["lat"], self.warehouses["lon"]))
         )
+        
+        # Forecast parameters
         self.inter_shipments = database.get("inter_warehouse_shipments")
         self.daily_demand = database["daily_demand"]
         self.products = database.get("products")
         self.warehouse_product_config = database.get("warehouse_product_config")
-
         self.current_wh_id = None
         self._setup_sku_dropdown(master)
         self._refresh_demand_summary()
+
+        # Export options
+        self.export_all_optimizer = False
+        self.export_all_warehouse = False
+        self.export_all_forecast = False
 
         # Warehouse syles for drawing
         wh_sizes = {"L": 7, "M": 6, "S": 5}
@@ -416,16 +423,25 @@ class WindowedApp(object):
 
 
     def _update_info_tabs(self, wh):
+
+        """
+        When a new warehouse is selected from the map this 
+        function triggers the update of the all the other 
+        panel info.
+        """
+
         self._update_warehouse_tab(wh)
         self._update_forecast_tab(wh)
         self._update_optimization_treeview(wh)
 
     def _generate_dummy_optimizations(self,sz=100):
+        
         """
         Create a dummy DataFrame with 20 rows that mimics an
         optimization request:
         dispatch_day | from_warehouse_id | to_warehouse_id | sku_id | quantity
         """
+        
         dispatch_day = np.random.randint(1, 6, size=sz)
         warehouses = ["W01", "W02", "W03", "W04", "W05", "W06", "W07"]
         from_warehouse = [random.choice(warehouses) for _ in range(sz)]
@@ -444,7 +460,10 @@ class WindowedApp(object):
 
     def _update_optimization_treeview(self, wh):
 
-        """Refresh the Treeview with the contents of `self.current_optimizations`."""
+        """
+        Refresh the Treeview with the contents of `self.current_optimizations`
+        for the currently selected warehouse.
+        """
 
         columns = ('dispatch_day', 'from_warehouse_id',
                         'to_warehouse_id', 'sku_id', 'quantity')
@@ -478,11 +497,20 @@ class WindowedApp(object):
 
 
     def _update_forecast_tab(self, wh):
+
+        """
+        Caller for updating the forecast tab.
+        """
+
         self.current_wh_id = wh
         self._refresh_demand_summary()
 
 
     def _update_warehouse_tab(self, wh):
+
+        """
+        Updates the main info of the warehous tab.
+        """
 
         wh_info = self.warehouses[self.warehouses["warehouse_id"] == wh]
         msg = f"{wh_info["name"].item()} ({(wh_info["region"]).item()}) - {wh_info["size_class"].item()}"
@@ -514,7 +542,14 @@ class WindowedApp(object):
 
 
     def export_optimizer_fn(self):
-        pass
+        now = datetime.now().strftime("%Y%m%d_%H%M%S")    
+        file_name = f"results_{now}.xlsx"
+
+        self.current_optimizations.to_excel(
+            file_name, 
+            sheet_name="Data", 
+            index=False
+        )
 
 
     def export_warehouse_fn(self):
@@ -524,10 +559,18 @@ class WindowedApp(object):
 
 
     def export_forecast_fn(self):
-        msg = "Forecast exported to Excel (example)."
         # your forecast message widget id is message6 in the .ui
         self.builder.get_object('message_forecast').config(text=msg)
 
+
+    def export_all_optimizer_fn(self):
+        self.export_all_optimizer = not self.export_all_optimizer
+
+    def export_all_warehouse_fn(self):
+        self.export_all_warehouse = not self.export_all_warehouse
+
+    def export_all_forecast_fn(self):
+        self.export_all_forecast = not self.export_all_forecast
 
 
 if __name__ == "__main__":
