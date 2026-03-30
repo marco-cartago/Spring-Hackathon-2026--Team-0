@@ -94,7 +94,6 @@ class WindowedApp(object):
         self._setup_sku_dropdown(master)
         self._refresh_demand_summary()
 
-<<<<<<< HEAD
         wh_sizes = { "L": 7, "M": 6, "S": 5}
         wh_colors = {"L": '#add8e6', "M": '#ffa500', "S": '#ff0000'}
 
@@ -107,8 +106,6 @@ class WindowedApp(object):
         )
 
         # Inits canvas by draiwing the cities
-=======
->>>>>>> 0522ed0e60495a1b2286bf20f9e939314a88e10b
         self._init_canvas()
 
     @staticmethod
@@ -117,9 +114,6 @@ class WindowedApp(object):
         y = border + sq - ((lat - min_lat) / range_scale_y) * sq
         return x, y
 
-<<<<<<< HEAD
-    def _init_canvas(self, border=40, vpad=40):
-=======
     def _setup_sku_dropdown(self, master):
         self.sku_combo = self.builder.get_object("sku_combo", master)
         if self.products is not None and len(self.products) > 0:
@@ -168,8 +162,7 @@ class WindowedApp(object):
             )
         )
 
-    def _init_canvas(self, border=40, radius=12):
->>>>>>> 0522ed0e60495a1b2286bf20f9e939314a88e10b
+    def _init_canvas(self, border=40, rad=12):
 
         """
         Draws shipment lines between warehouses, then each warehouse on the canvas;
@@ -219,24 +212,12 @@ class WindowedApp(object):
                 )
 
         for wh, (lat, lon) in self.warehouses_positions.items():
-<<<<<<< HEAD
-
-            x = border + sq - ((max(lons) - lon) / range_scale_x) * sq
-            y = (
-                vpad + border + 
-                sq - ((lat - min(lats)) / range_scale_y) * sq
-            )
-
-            col = self.warehouses_style[wh][1]
-            rad = self.warehouses_style[wh][0]
-=======
             x, y = self._project_lat_lon(
                 lat, lon, min_lat, min_lon, range_scale_x, range_scale_y, border, sq
             )
             r, g, b = [random.randint(0, 100) for _ in range(3)]
             
             col = f'#{r:02x}{g:02x}{b:02x}'
->>>>>>> 0522ed0e60495a1b2286bf20f9e939314a88e10b
             oid = self.canvas.create_oval(
                 x - rad, y - rad,
                 x + rad, y + rad,
