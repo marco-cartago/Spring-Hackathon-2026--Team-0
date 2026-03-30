@@ -35,6 +35,7 @@
                 <child>
                   <object class="tk.Message" id="message_warehouse" named="True">
                     <property name="anchor">nw</property>
+                    <property name="font">TkHeadingFont</property>
                     <property name="width">300</property>
                     <layout manager="pack">
                       <property name="anchor">nw</property>
@@ -50,6 +51,72 @@
                       <property name="anchor">se</property>
                       <property name="side">bottom</property>
                     </layout>
+                  </object>
+                </child>
+                <child>
+                  <object class="ttk.Frame" id="frame1">
+                    <property name="height">200</property>
+                    <property name="width">200</property>
+                    <layout manager="pack">
+                      <property name="fill">both</property>
+                      <property name="side">top</property>
+                    </layout>
+                    <child>
+                      <object class="ttk.Label" id="label1">
+                        <property name="text" translatable="yes">Unmet demand (€)</property>
+                        <layout manager="grid">
+                          <property name="column">0</property>
+                          <property name="row">0</property>
+                          <property name="sticky">w</property>
+                        </layout>
+                      </object>
+                    </child>
+                    <child>
+                      <object class="tk.Message" id="wh_info_unmet_demand" named="True">
+                        <property name="text" translatable="yes">message1</property>
+                        <layout manager="grid">
+                          <property name="column">2</property>
+                          <property name="row">0</property>
+                        </layout>
+                      </object>
+                    </child>
+                    <child>
+                      <object class="ttk.Label" id="label2">
+                        <property name="text" translatable="yes">Stockout rate</property>
+                        <layout manager="grid">
+                          <property name="column">0</property>
+                          <property name="row">1</property>
+                          <property name="sticky">w</property>
+                        </layout>
+                      </object>
+                    </child>
+                    <child>
+                      <object class="tk.Message" id="wh_info_stockout_rate" named="True">
+                        <property name="text" translatable="yes">message2</property>
+                        <layout manager="grid">
+                          <property name="column">2</property>
+                          <property name="row">1</property>
+                        </layout>
+                      </object>
+                    </child>
+                    <child>
+                      <object class="ttk.Separator" id="separator1">
+                        <property name="orient">horizontal</property>
+                        <layout manager="grid">
+                          <property name="column">1</property>
+                          <property name="row">0</property>
+                        </layout>
+                      </object>
+                    </child>
+                    <child>
+                      <object class="ttk.Separator" id="separator2">
+                        <property name="orient">horizontal</property>
+                        <layout manager="grid">
+                          <property name="column">1</property>
+                          <property name="row">1</property>
+                        </layout>
+                      </object>
+                    </child>
                   </object>
                 </child>
               </object>
@@ -110,6 +177,39 @@
                     <layout manager="pack">
                       <property name="anchor">se</property>
                       <property name="side">bottom</property>
+                    </layout>
+                  </object>
+                </child>
+              </object>
+            </child>
+          </object>
+        </child>
+        <child>
+          <object class="ttk.Notebook.Tab" id="omtimizer_tab" named="True">
+            <property name="text" translatable="yes">Optimizer</property>
+            <child>
+              <object class="ttk.Frame" id="frame6">
+                <property name="height">200</property>
+                <property name="padding">5</property>
+                <property name="width">200</property>
+                <layout manager="pack">
+                  <property name="side">top</property>
+                </layout>
+                <child>
+                  <object class="ttk.Button" id="export_optimizer" named="True">
+                    <property name="command" type="command" cbtype="simple">export_optimizer_fn</property>
+                    <property name="text" translatable="yes">Export</property>
+                    <layout manager="pack">
+                      <property name="anchor">se</property>
+                      <property name="side">bottom</property>
+                    </layout>
+                  </object>
+                </child>
+                <child>
+                  <object class="pygubu.widgets.FilterableTreeview" id="optimizer_treeview" named="True">
+                    <layout manager="pack">
+                      <property name="fill">both</property>
+                      <property name="side">top</property>
                     </layout>
                   </object>
                 </child>

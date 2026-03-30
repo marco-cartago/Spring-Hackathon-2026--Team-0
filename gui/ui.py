@@ -5,6 +5,7 @@ import json
 import pathlib
 import random
 import pandas as pd
+import numpy as np
 
 
 def load_tabular_dataset(base_path: str, schema_path: str) -> dict:
@@ -76,6 +77,7 @@ class WindowedApp(object):
 
         self.root = self.builder.get_object('master', master) or master
         self.canvas = self.builder.get_object('canvas', master)
+        self.treeview = self.builder.get_object('optimizer_treeview', master)
         self.builder.connect_callbacks(self)
         
         # Construct corrispondences from OIDs to warehouse id
@@ -104,6 +106,10 @@ class WindowedApp(object):
                 self.warehouses["size_class"])
             )
         )
+
+        # Current state of the optimisation table
+        self.current_optimizations = None
+        self._generate_dummy_optimizations()
 
         # Inits canvas by draiwing the cities
         self._init_canvas()
@@ -235,6 +241,63 @@ class WindowedApp(object):
     def _update_info_tabs(self, wh):
         self._update_warehouse_tab(wh)
         self._update_forecast_tab(wh)
+        self._update_optimization_treeview(wh)
+
+    def _generate_dummy_optimizations(self,sz=100):
+        """
+        Create a dummy DataFrame with 20 rows that mimics an
+        optimization request:
+        dispatch_day | from_warehouse_id | to_warehouse_id | sku_id | quantity
+        """
+        dispatch_day = np.random.randint(1, 6, size=sz)
+        warehouses = ["W01", "W02", "W03", "W04", "W05", "W06", "W07"]
+        from_warehouse = [random.choice(warehouses) for _ in range(sz)]
+        to_warehouse   = [random.choice(warehouses) for _ in range(sz)]
+        sku_choices = ["A001", "A002", "B001", "B002"]
+        sku_id = [random.choice(sku_choices) for _ in range(sz)]
+        quantity = np.random.randint(1, 500, size=sz)
+        # Assemble the DataFrame
+        self.current_optimizations = pd.DataFrame({
+            "dispatch_day":      dispatch_day,
+            "from_warehouse_id": from_warehouse,
+            "to_warehouse_id":   to_warehouse,
+            "sku_id":            sku_id,
+            "quantity":          quantity
+        })
+
+    def _update_optimization_treeview(self, wh):
+
+        """Refresh the Treeview with the contents of `self.current_optimizations`."""
+
+        columns = ('dispatch_day', 'from_warehouse_id',
+                        'to_warehouse_id', 'sku_id', 'quantity')
+        col_headers = ('Dispatch Day', 'From', 'To', 'SKU', 'Quant.')
+
+        tv = self.treeview
+        tv["columns"] = columns
+        tv["show"] = "headings"                
+
+        # Configure columns
+        for col_id, header in zip(columns, col_headers):
+            tv.column(col_id, width=80, anchor="w")
+            tv.heading(col_id, text=header)
+
+        # Remove any rows that are already displayed
+        for item in tv.get_children():
+            tv.delete(item)
+
+        self.treeview.tag_configure('odd',  background='#f0f0f0')
+        self.treeview.tag_configure('even', background='#ffffff')
+
+        filtered_wh_table = self.current_optimizations[
+            self.current_optimizations["from_warehouse_id"] == wh
+        ]
+
+        for i, (_, row) in enumerate(filtered_wh_table.iterrows()):   
+            values = tuple(row[col] for col in columns)          
+            tag = 'odd' if i % 2 else 'even'                     
+            self.treeview.insert(
+                parent='', index='end', iid=i, values=values, tags=(tag,))
 
 
     def _update_forecast_tab(self, wh):
@@ -273,6 +336,10 @@ class WindowedApp(object):
         self.root.after(500, lambda i=oid: self.canvas.itemconfig(i, outline="", width=1))
 
 
+    def export_optimizer_fn(self):
+        pass
+
+
     def export_warehouse_fn(self):
         # example: update message widget
         msg = "Warehouse exported to Excel (example)."
@@ -289,7 +356,7 @@ class WindowedApp(object):
 if __name__ == "__main__":
 
     # Interface specification
-    ui_file_path = './gui/gui.ui'
+    ui_file_path = './gui/gui_test.ui'
 
     # Load the database from the data folder
     database = load_tabular_dataset("./data", "./data/schema.json")
