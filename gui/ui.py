@@ -89,6 +89,7 @@ class WindowedApp(object):
         self.inter_shipments = database.get("inter_warehouse_shipments")
         self.daily_demand = database["daily_demand"]
         self.products = database.get("products")
+        self.warehouse_product_config = database.get("warehouse_product_config")
 
         self.current_wh_id = None
         self._setup_sku_dropdown(master)
@@ -114,6 +115,56 @@ class WindowedApp(object):
         y = border + sq - ((lat - min_lat) / range_scale_y) * sq
         return x, y
 
+    def _compute_forecast_demand_and_inflows(self, forecast_rows: pd.DataFrame):
+        """
+        Compute forecasted demand (and optional inflows) for the given horizon window.
+
+        This is the integration point for your friend's forecast deliverable.
+        Replace the internals of this method with the real forecast model, but keep
+        the returned dataframe schema stable:
+          - forecast_demand_df: columns ['sku_id', 'forecast_demand_qty']
+          - inflows_df: columns ['sku_id', 'forecast_inflows_qty'] (0 if unavailable)
+        """
+        # --- Default (mock) forecast: use historical aggregated demand ---
+        forecast_demand_df = (
+            forecast_rows.groupby("sku_id", as_index=False)["demand_qty"].sum()
+        ).rename(columns={"demand_qty": "forecast_demand_qty"})
+
+        # --- Optional inflows (only if columns exist) ---
+        received_col = "received_qty" if "received_qty" in forecast_rows.columns else None
+        production_col = "production_qty" if "production_qty" in forecast_rows.columns else None
+
+        if received_col is None and production_col is None:
+            inflows_df = pd.DataFrame(columns=["sku_id", "forecast_inflows_qty"])
+            return forecast_demand_df, inflows_df
+
+        inflows_df = pd.DataFrame(columns=["sku_id", "forecast_inflows_qty"])
+
+        parts = []
+        if received_col is not None:
+            recv = (
+                forecast_rows.groupby("sku_id", as_index=False)[received_col].sum().rename(columns={received_col: "recv_qty"})
+            )
+            parts.append(recv)
+        if production_col is not None:
+            prod = (
+                forecast_rows.groupby("sku_id", as_index=False)[production_col].sum().rename(columns={production_col: "prod_qty"})
+            )
+            parts.append(prod)
+
+        if len(parts) == 1:
+            # Only one inflow source: rename it to forecast_inflows_qty
+            inflows_df = parts[0].rename(columns={"recv_qty": "forecast_inflows_qty", "prod_qty": "forecast_inflows_qty"})
+        else:
+            # Two inflow sources: outer merge and sum
+            inflows_df = parts[0].merge(parts[1], on="sku_id", how="outer")
+            inflows_df["forecast_inflows_qty"] = (
+                inflows_df["recv_qty"].fillna(0) + inflows_df["prod_qty"].fillna(0)
+            )
+            inflows_df = inflows_df[["sku_id", "forecast_inflows_qty"]]
+
+        return forecast_demand_df, inflows_df
+
     def _setup_sku_dropdown(self, master):
         self.sku_combo = self.builder.get_object("sku_combo", master)
         if self.products is not None and len(self.products) > 0:
@@ -130,36 +181,162 @@ class WindowedApp(object):
 
     def _refresh_demand_summary(self):
         msg_widget = self.builder.get_object("message_forecast", self.root)
-        sku = self.sku_combo.get()
-        if not sku:
+        sku_selected = self.sku_combo.get()
+
+        if not sku_selected:
             msg_widget.config(text="No SKU in catalog.")
             return
         if self.current_wh_id is None:
             msg_widget.config(
-                text=f"SKU {sku}: select a warehouse on the map for demand details."
+                text=f"SKU {sku_selected}: select a warehouse on the map for demand risk details."
             )
             return
-        wh_match = self.daily_demand["warehouse_id"].astype(str) == str(
-            self.current_wh_id
-        )
-        sku_match = self.daily_demand["sku_id"].astype(str) == str(sku)
-        sub = self.daily_demand[wh_match & sku_match]
-        if sub.empty:
+
+        horizon_days = 7
+        wh_id = str(self.current_wh_id)
+
+        wh_df = self.daily_demand[
+            self.daily_demand["warehouse_id"].astype(str) == wh_id
+        ]
+        if wh_df.empty:
+            msg_widget.config(text=f"No daily_demand rows for warehouse {wh_id}.")
+            return
+
+        max_date = wh_df["date"].max()
+        cutoff = max_date - pd.Timedelta(days=horizon_days)
+        current_day_candidates = wh_df[wh_df["date"] <= cutoff]
+        if current_day_candidates.empty:
             msg_widget.config(
-                text=f"No daily_demand rows for warehouse {self.current_wh_id} / SKU {sku}."
+                text=f"Not enough history in daily_demand for warehouse {wh_id} to compute a {horizon_days}-day risk window."
             )
             return
-        total_d = int(sub["demand_qty"].sum())
-        mean_d = float(sub["demand_qty"].mean())
-        dmin = sub["date"].min()
-        dmax = sub["date"].max()
-        n = len(sub)
-        msg_widget.config(
-            text=(
-                f"Demand — warehouse {self.current_wh_id}, SKU {sku}\n"
-                f"Days: {n} ({dmin.date()} – {dmax.date()})\n"
-                f"Total demand_qty: {total_d:,}  |  mean/day: {mean_d:.2f}"
+
+        current_day = current_day_candidates["date"].max()
+        forecast_end = min(max_date, current_day + pd.Timedelta(days=horizon_days))
+
+        current_rows = wh_df[wh_df["date"] == current_day]
+        forecast_rows = wh_df[
+            (wh_df["date"] > current_day) & (wh_df["date"] <= forecast_end)
+        ]
+        if forecast_rows.empty:
+            msg_widget.config(
+                text=f"No forecast window rows from {current_day.date()} to {forecast_end.date()} for warehouse {wh_id}."
             )
+            return
+
+        # Current stock per SKU at current_day
+        current_stock_df = (
+            current_rows.groupby("sku_id", as_index=False)["stock_qty"].last()
+        ).rename(columns={"stock_qty": "current_stock_qty"})
+
+        # Forecast demand/inflows for the horizon window.
+        # Friend integration point: replace this method implementation.
+        forecast_demand_df, inflows_df = self._compute_forecast_demand_and_inflows(
+            forecast_rows
+        )
+
+        # Combine into a risk table for all SKUs in the warehouse
+        risk_df = current_stock_df.merge(forecast_demand_df, on="sku_id", how="inner")
+        risk_df = risk_df.merge(inflows_df, on="sku_id", how="left")
+        risk_df["forecast_inflows_qty"] = risk_df["forecast_inflows_qty"].fillna(0)
+
+        # Safety stock per SKU (if available); missing => 0 (so "under safety" reduces to "projected < 0")
+        if self.warehouse_product_config is not None:
+            cfg = self.warehouse_product_config
+            cfg_wh = cfg[cfg["warehouse_id"].astype(str) == wh_id][
+                ["sku_id", "safety_stock_units"]
+            ]
+            risk_df = risk_df.merge(cfg_wh, on="sku_id", how="left")
+        else:
+            risk_df["safety_stock_units"] = 0
+
+        if "safety_stock_units" not in risk_df.columns:
+            risk_df["safety_stock_units"] = 0
+        risk_df["safety_stock_units"] = risk_df["safety_stock_units"].fillna(0)
+
+        # Projected end-of-horizon stock
+        risk_df["projected_stock_end"] = (
+            risk_df["current_stock_qty"]
+            + risk_df["forecast_inflows_qty"]
+            - risk_df["forecast_demand_qty"]
+        )
+
+        risk_df["shortage"] = risk_df["projected_stock_end"] < 0
+        risk_df["under_safety"] = risk_df["projected_stock_end"] < risk_df["safety_stock_units"]
+        risk_df["risk_score"] = (
+            risk_df["safety_stock_units"] - risk_df["projected_stock_end"]
+        ).clip(lower=0)
+
+        # Selected SKU status
+        selected_mask = risk_df["sku_id"].astype(str) == str(sku_selected)
+        selected = risk_df[selected_mask]
+        if selected.empty:
+            msg_widget.config(
+                text=f"Selected SKU {sku_selected} has no rows in daily_demand for warehouse {wh_id} (within the computed horizon)."
+            )
+            return
+        selected_row = selected.iloc[0]
+
+        projected_end = float(selected_row["projected_stock_end"])
+        safety = float(selected_row["safety_stock_units"])
+        forecast_demand = float(selected_row["forecast_demand_qty"])
+        forecast_inflows = float(selected_row["forecast_inflows_qty"])
+
+        status = "✅ OK"
+        foreground = "black"
+        if bool(selected_row["shortage"]):
+            status = "🚨 SHORTAGE"
+            foreground = "red"
+        elif bool(selected_row["under_safety"]):
+            status = "⚠️ UNDER SAFETY STOCK"
+            foreground = "orange"
+
+        # Products at risk: top-N risky SKUs for this warehouse
+        top_n = 5
+        at_risk = (
+            risk_df[risk_df["risk_score"] > 0]
+            .sort_values("risk_score", ascending=False)
+            .head(top_n)
+        )
+
+        risk_lines = []
+        product_meta = {}
+        if self.products is not None and len(self.products) > 0 and not at_risk.empty:
+            top_skus = at_risk["sku_id"].astype(str).tolist()
+            prod_df = self.products[self.products["sku_id"].astype(str).isin(top_skus)]
+            if "description" in prod_df.columns:
+                for _, r in prod_df.iterrows():
+                    product_meta[str(r["sku_id"])] = str(r["description"])
+
+        for _, r in at_risk.iterrows():
+            sku = str(r["sku_id"])
+            proj = float(r["projected_stock_end"])
+            saf = float(r["safety_stock_units"])
+            if sku in product_meta:
+                risk_lines.append(f"- {sku} ({product_meta[sku]}): proj {proj:.0f} | safety {saf:.0f}")
+            else:
+                risk_lines.append(f"- {sku}: proj {proj:.0f} | safety {saf:.0f}")
+
+        horizon_text = (
+            f"Forecast horizon: {current_day.date()} → {forecast_end.date()} ({horizon_days}d window)"
+        )
+        safety_note = ""
+        if self.warehouse_product_config is None:
+            safety_note = "\nNote: warehouse_product_config not found; safety_stock assumed 0."
+
+        msg_widget.config(
+            foreground=foreground,
+            text=(
+                f"Warehouse {wh_id} | Selected SKU {sku_selected}\n"
+                f"{horizon_text}\n"
+                f"Current stock: {float(selected_row['current_stock_qty']):.0f}\n"
+                f"Forecast demand: {forecast_demand:.0f} | Expected inflows: {forecast_inflows:.0f}\n"
+                f"Projected stock end: {projected_end:.0f} | Safety stock: {safety:.0f}\n"
+                f"Status: {status}\n\n"
+                f"Top at-risk products:{'' if risk_lines else ' None'}\n"
+                + ("\n".join(risk_lines) if risk_lines else "")
+                + safety_note
+            ),
         )
 
     def _init_canvas(self, border=40, vpad=10):
