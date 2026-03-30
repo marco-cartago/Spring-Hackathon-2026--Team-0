@@ -88,11 +88,22 @@ class WindowedApp(object):
             zip(self.warehouses["warehouse_id"], zip(self.warehouses["lat"], self.warehouses["lon"]))
         )
 
+        wh_sizes = { "L": 7, "M": 6, "S": 5}
+        wh_colors = {"L": '#add8e6', "M": '#ffa500', "S": '#ff0000'}
+
+        self.warehouses_style = dict(
+            zip(self.warehouses["warehouse_id"], 
+            map(
+                lambda x : (wh_sizes[x], wh_colors[x]), 
+                self.warehouses["size_class"])
+            )
+        )
+
         # Inits canvas by draiwing the cities
         self._init_canvas()
 
 
-    def _init_canvas(self, border=40, radius=6.5):
+    def _init_canvas(self, border=40, vpad=40):
 
         """
         Draws each warehouse on the canvas and populates the 
@@ -112,14 +123,18 @@ class WindowedApp(object):
 
 
         for wh, (lat, lon) in self.warehouses_positions.items():
-            x = border + sq - ((lon - min(lons)) / range_scale_x) * sq
-            y = border + sq - ((lat - min(lats)) / range_scale_y) * sq
-            r, g, b = [random.randint(0, 100) for _ in range(3)]
-            
-            col = f'#{r:02x}{g:02x}{b:02x}'
+
+            x = border + sq - ((max(lons) - lon) / range_scale_x) * sq
+            y = (
+                vpad + border + 
+                sq - ((lat - min(lats)) / range_scale_y) * sq
+            )
+
+            col = self.warehouses_style[wh][1]
+            rad = self.warehouses_style[wh][0]
             oid = self.canvas.create_oval(
-                x - radius, y - radius,
-                x + radius, y + radius,
+                x - rad, y - rad,
+                x + rad, y + rad,
                 fill=col, outline=""
             )
 
