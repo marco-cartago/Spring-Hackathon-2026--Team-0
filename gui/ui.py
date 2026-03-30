@@ -94,9 +94,9 @@ class WindowedApp(object):
         self._setup_sku_dropdown(master)
         self._refresh_demand_summary()
 
-        wh_sizes = { "L": 7, "M": 6, "S": 5}
+        # Warehouse syles for drawing
+        wh_sizes = {"L": 7, "M": 6, "S": 5}
         wh_colors = {"L": '#add8e6', "M": '#ffa500', "S": '#ff0000'}
-
         self.warehouses_style = dict(
             zip(self.warehouses["warehouse_id"], 
             map(
@@ -162,7 +162,7 @@ class WindowedApp(object):
             )
         )
 
-    def _init_canvas(self, border=40, rad=12):
+    def _init_canvas(self, border=40, vpad=10):
 
         """
         Draws shipment lines between warehouses, then each warehouse on the canvas;
@@ -193,16 +193,21 @@ class WindowedApp(object):
             for _, row in edges.iterrows():
                 fa = row["from_warehouse_id"]
                 ta = row["to_warehouse_id"]
+                
                 if fa not in self.warehouses_positions or ta not in self.warehouses_positions:
                     continue
+                
                 lat1, lon1 = self.warehouses_positions[fa]
                 lat2, lon2 = self.warehouses_positions[ta]
+                
                 x1, y1 = self._project_lat_lon(
                     lat1, lon1, min_lat, min_lon, range_scale_x, range_scale_y, border, sq
                 )
+
                 x2, y2 = self._project_lat_lon(
                     lat2, lon2, min_lat, min_lon, range_scale_x, range_scale_y, border, sq
                 )
+
                 self.canvas.create_line(
                     x1, y1, x2, y2,
                     fill="#888888",
@@ -215,9 +220,9 @@ class WindowedApp(object):
             x, y = self._project_lat_lon(
                 lat, lon, min_lat, min_lon, range_scale_x, range_scale_y, border, sq
             )
-            r, g, b = [random.randint(0, 100) for _ in range(3)]
-            
-            col = f'#{r:02x}{g:02x}{b:02x}'
+
+            rad, col = self.warehouses_style[wh]
+
             oid = self.canvas.create_oval(
                 x - rad, y - rad,
                 x + rad, y + rad,
