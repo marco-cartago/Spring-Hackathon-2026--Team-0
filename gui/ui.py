@@ -533,7 +533,7 @@ class WindowedApp(object):
 if __name__ == "__main__":
 
     # Interface specification
-    ui_file_path = './gui/gui_test.ui'
+    ui_file_path = './gui/gui.ui'
 
     # Load the database from the data folder
     database = load_tabular_dataset("./data", "./data/schema.json")
