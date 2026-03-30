@@ -2,7 +2,6 @@ import tkinter as tk
 import pygubu
 import os
 import json
-import pyarrow
 import pathlib
 import random
 import pandas as pd
@@ -87,16 +86,75 @@ class WindowedApp(object):
         self.warehouses_positions = dict(
             zip(self.warehouses["warehouse_id"], zip(self.warehouses["lat"], self.warehouses["lon"]))
         )
+        self.inter_shipments = database.get("inter_warehouse_shipments")
+        self.daily_demand = database["daily_demand"]
+        self.products = database.get("products")
 
-        # Inits canvas by draiwing the cities
+        self.current_wh_id = None
+        self._setup_sku_dropdown(master)
+        self._refresh_demand_summary()
+
         self._init_canvas()
 
+    @staticmethod
+    def _project_lat_lon(lat, lon, min_lat, min_lon, range_scale_x, range_scale_y, border, sq):
+        x = border + ((lon - min_lon) / range_scale_x) * sq
+        y = border + sq - ((lat - min_lat) / range_scale_y) * sq
+        return x, y
 
-    def _init_canvas(self, border=40, radius=6.5):
+    def _setup_sku_dropdown(self, master):
+        self.sku_combo = self.builder.get_object("sku_combo", master)
+        if self.products is not None and len(self.products) > 0:
+            skus = sorted(self.products["sku_id"].astype(str).unique().tolist())
+        else:
+            skus = sorted(self.daily_demand["sku_id"].astype(str).unique().tolist())
+        self.sku_combo["values"] = skus
+        if skus:
+            self.sku_combo.set(skus[0])
+        self.sku_combo.bind("<<ComboboxSelected>>", self.on_sku_selected)
+
+    def on_sku_selected(self, event=None):
+        self._refresh_demand_summary()
+
+    def _refresh_demand_summary(self):
+        msg_widget = self.builder.get_object("message_forecast", self.root)
+        sku = self.sku_combo.get()
+        if not sku:
+            msg_widget.config(text="No SKU in catalog.")
+            return
+        if self.current_wh_id is None:
+            msg_widget.config(
+                text=f"SKU {sku}: select a warehouse on the map for demand details."
+            )
+            return
+        wh_match = self.daily_demand["warehouse_id"].astype(str) == str(
+            self.current_wh_id
+        )
+        sku_match = self.daily_demand["sku_id"].astype(str) == str(sku)
+        sub = self.daily_demand[wh_match & sku_match]
+        if sub.empty:
+            msg_widget.config(
+                text=f"No daily_demand rows for warehouse {self.current_wh_id} / SKU {sku}."
+            )
+            return
+        total_d = int(sub["demand_qty"].sum())
+        mean_d = float(sub["demand_qty"].mean())
+        dmin = sub["date"].min()
+        dmax = sub["date"].max()
+        n = len(sub)
+        msg_widget.config(
+            text=(
+                f"Demand — warehouse {self.current_wh_id}, SKU {sku}\n"
+                f"Days: {n} ({dmin.date()} – {dmax.date()})\n"
+                f"Total demand_qty: {total_d:,}  |  mean/day: {mean_d:.2f}"
+            )
+        )
+
+    def _init_canvas(self, border=40, radius=12):
 
         """
-        Draws each warehouse on the canvas and populates the 
-        `warehouses_oid` dict.
+        Draws shipment lines between warehouses, then each warehouse on the canvas;
+        populates `warehouses_oid`.
         """
 
         width = self.canvas.winfo_reqwidth()
@@ -106,14 +164,45 @@ class WindowedApp(object):
         lats = [c[0] for c in coords]
         lons = [c[1] for c in coords]
 
-        range_scale_x = max(lons) - min(lons)
-        range_scale_y = max(lats) - min(lats)
-        sq = min(width, height) - 2*border
+        min_lat, max_lat = min(lats), max(lats)
+        min_lon, max_lon = min(lons), max(lons)
+        range_scale_x = max_lon - min_lon
+        range_scale_y = max_lat - min_lat
+        if range_scale_x == 0:
+            range_scale_x = 1
+        if range_scale_y == 0:
+            range_scale_y = 1
+        sq = min(width, height) - 2 * border
 
+        if self.inter_shipments is not None and len(self.inter_shipments) > 0:
+            edges = self.inter_shipments[
+                ["from_warehouse_id", "to_warehouse_id"]
+            ].drop_duplicates()
+            for _, row in edges.iterrows():
+                fa = row["from_warehouse_id"]
+                ta = row["to_warehouse_id"]
+                if fa not in self.warehouses_positions or ta not in self.warehouses_positions:
+                    continue
+                lat1, lon1 = self.warehouses_positions[fa]
+                lat2, lon2 = self.warehouses_positions[ta]
+                x1, y1 = self._project_lat_lon(
+                    lat1, lon1, min_lat, min_lon, range_scale_x, range_scale_y, border, sq
+                )
+                x2, y2 = self._project_lat_lon(
+                    lat2, lon2, min_lat, min_lon, range_scale_x, range_scale_y, border, sq
+                )
+                self.canvas.create_line(
+                    x1, y1, x2, y2,
+                    fill="#888888",
+                    width=1,
+                    dash=(4, 3),
+                    tags="shipment_line",
+                )
 
         for wh, (lat, lon) in self.warehouses_positions.items():
-            x = border + sq - ((lon - min(lons)) / range_scale_x) * sq
-            y = border + sq - ((lat - min(lats)) / range_scale_y) * sq
+            x, y = self._project_lat_lon(
+                lat, lon, min_lat, min_lon, range_scale_x, range_scale_y, border, sq
+            )
             r, g, b = [random.randint(0, 100) for _ in range(3)]
             
             col = f'#{r:02x}{g:02x}{b:02x}'
@@ -132,7 +221,8 @@ class WindowedApp(object):
 
 
     def _update_forecast_tab(self, wh):
-        pass
+        self.current_wh_id = wh
+        self._refresh_demand_summary()
 
 
     def _update_warehouse_tab(self, wh):
@@ -151,12 +241,14 @@ class WindowedApp(object):
         that concerns that particular warehouse.
         """
 
-        closest = self.canvas.find_closest(event.x, event.y)
-        if not closest:
+        oid = None
+        for cid in self.canvas.find_closest(event.x, event.y):
+            if cid in self.warehouses_oid:
+                oid = cid
+                break
+        if oid is None:
             return
-        oid = closest[0]
-        
-        # Update all the other info tabs
+
         self._update_info_tabs(self.warehouses_oid[oid])
 
         # Remove and set highlight with a certain delay
