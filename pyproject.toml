@@ -12,5 +12,6 @@ dependencies = [
     "prophet>=1.3.0",
     "pyarrow>=23.0.1",
     "scikit-learn>=1.8.0",
+    "statsmodels>=0.14.6",
     "zstandard>=0.25.0",
 ]
