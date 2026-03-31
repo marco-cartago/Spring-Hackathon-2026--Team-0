@@ -23,9 +23,9 @@ def merge_features(demand: pl.DataFrame,
 
     if isinstance(demand, pd.DataFrame):
         demand = pl.from_pandas(demand)
-    if isinstance(demand, pd.DataFrame):
+    if isinstance(products, pd.DataFrame):
         products = pl.from_pandas(products)
-    if isinstance(demand, pd.DataFrame):
+    if isinstance(warehouses, pd.DataFrame):
         warehouses = pl.from_pandas(warehouses)
 
     products_ext = products.with_columns(
