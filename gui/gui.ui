@@ -125,7 +125,7 @@
                     <property name="text" translatable="yes">Export all</property>
                     <layout manager="pack">
                       <property name="anchor">s</property>
-                      <property name="side">bottom</property>
+                      <property name="side">right</property>
                     </layout>
                   </object>
                 </child>
@@ -137,7 +137,7 @@
           <object class="ttk.Notebook.Tab" id="forecast_tab" named="True">
             <property name="text" translatable="yes">Forecast</property>
             <child>
-              <object class="ttk.Frame" id="frame3">
+              <object class="ttk.Frame" id="forecast_frame" named="True">
                 <property name="height">200</property>
                 <property name="padding">5</property>
                 <property name="width">200</property>
@@ -171,16 +171,6 @@
                   </object>
                 </child>
                 <child>
-                  <object class="tk.Message" id="message_forecast" named="True">
-                    <layout manager="pack">
-                      <property name="anchor">nw</property>
-                      <property name="expand">True</property>
-                      <property name="fill">both</property>
-                      <property name="side">left</property>
-                    </layout>
-                  </object>
-                </child>
-                <child>
                   <object class="ttk.Button" id="export_forecast" named="True">
                     <property name="command" type="command" cbtype="simple">export_forecast_fn</property>
                     <property name="text" translatable="yes">Export</property>
@@ -192,11 +182,21 @@
                 </child>
                 <child>
                   <object class="ttk.Checkbutton" id="export_al_forecast" named="True">
-                    <property name="command" type="command" cbtype="simple">export_al_forecast_fn</property>
+                    <property name="command" type="command" cbtype="simple">export_all_forecast_fn</property>
                     <property name="text" translatable="yes">Export all</property>
                     <layout manager="pack">
                       <property name="anchor">s</property>
-                      <property name="side">bottom</property>
+                      <property name="side">right</property>
+                    </layout>
+                  </object>
+                </child>
+                <child>
+                  <object class="tk.Message" id="message_forecast" named="True">
+                    <property name="font">TkDefaultFont</property>
+                    <property name="text" translatable="yes">...</property>
+                    <layout manager="pack">
+                      <property name="anchor">n</property>
+                      <property name="side">left</property>
                     </layout>
                   </object>
                 </child>
@@ -228,6 +228,7 @@
                 <child>
                   <object class="pygubu.widgets.FilterableTreeview" id="optimizer_treeview" named="True">
                     <layout manager="pack">
+                      <property name="expand">true</property>
                       <property name="fill">both</property>
                       <property name="side">top</property>
                     </layout>
@@ -238,7 +239,16 @@
                     <property name="command" type="command" cbtype="simple">export_all_optimizer_fn</property>
                     <property name="text" translatable="yes">Export all</property>
                     <layout manager="pack">
-                      <property name="side">bottom</property>
+                      <property name="anchor">s</property>
+                      <property name="side">right</property>
+                    </layout>
+                  </object>
+                </child>
+                <child>
+                  <object class="ttk.Spinbox" id="spinbox1">
+                    <layout manager="pack">
+                      <property name="anchor">n</property>
+                      <property name="side">left</property>
                     </layout>
                   </object>
                 </child>
