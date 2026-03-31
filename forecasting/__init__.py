@@ -7,8 +7,13 @@ from .utils import (
     select_subset
 )
 
+from .exporter import (
+    export2
+)
+
 __all__ = [
     HeteroProphet,
     merge_features,
-    select_subset
+    select_subset,
+    export2
 ]
