@@ -156,7 +156,7 @@ class WindowedApp(object):
         self._init_canvas()
 
         # Load a precomputed forecast
-        self.forecast_df = pd.read_parquet("./data/predictions.parquet")
+        self.forecast_df = pd.read_parquet("./data/preds_sku_id_2023-11-1_to_2024-5-1.parquet")
         self.forecast_df["date"] = pd.to_datetime(self.forecast_df["date"])
         self.forecast_df["warehouse_id"] = self.forecast_df["warehouse_id"].astype(str)
         print(self.forecast_df["sku_id"].isna().sum(), "NaN sku_ids out of", len(self.forecast_df))
@@ -289,6 +289,7 @@ class WindowedApp(object):
         forecast_demand_df, inflows_df = self._compute_forecast_demand_and_inflows(
             forecast_rows
         )
+        #print(forecast_demand_df, inflows_df)
 
         # Combine into a risk table for all SKUs in the warehouse
         risk_df = current_stock_df.merge(forecast_demand_df, on="sku_id", how="inner")
@@ -342,7 +343,7 @@ class WindowedApp(object):
         if bool(selected_row["shortage"]):
             status = "🚨 SHORTAGE"
             foreground = "red"
-        elif bool(selected_row["under_safety"]):
+        elif pd.notna(selected_row["under_safety"]) and bool(selected_row["under_safety"]):
             status = "⚠️ UNDER SAFETY STOCK"
             foreground = "orange"
 
