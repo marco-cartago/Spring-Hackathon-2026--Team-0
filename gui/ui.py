@@ -133,14 +133,14 @@ class WindowedApp(object):
     def _compute_forecast_demand_and_inflows(self, forecast_rows: pd.DataFrame):
         """
         Compute forecasted demand (and optional inflows) for the given horizon window.
-
-        This is the integration point for your friend's forecast deliverable.
+        This is the integration point for the forecast deliverable.
         Replace the internals of this method with the real forecast model, but keep
         the returned dataframe schema stable:
           - forecast_demand_df: columns ['sku_id', 'forecast_demand_qty']
           - inflows_df: columns ['sku_id', 'forecast_inflows_qty'] (0 if unavailable)
+
         """
-        # --- Default (mock) forecast: use historical aggregated demand ---
+        # --- this is mock forecast: use historical aggregated demand ---
         forecast_demand_df = (
             forecast_rows.groupby("sku_id", as_index=False)["demand_qty"].sum()
         ).rename(columns={"demand_qty": "forecast_demand_qty"})
@@ -245,7 +245,7 @@ class WindowedApp(object):
         ).rename(columns={"stock_qty": "current_stock_qty"})
 
         # Forecast demand/inflows for the horizon window.
-        # Friend integration point: replace this method implementation.
+
         forecast_demand_df, inflows_df = self._compute_forecast_demand_and_inflows(
             forecast_rows
         )
