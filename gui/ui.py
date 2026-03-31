@@ -9,6 +9,8 @@ import numpy as np
 import openpyxl
 import datetime
 
+# import forecasting
+
 
 def load_tabular_dataset(base_path: str, schema_path: str) -> dict:
 
@@ -58,12 +60,35 @@ def load_tabular_dataset(base_path: str, schema_path: str) -> dict:
 
     return tables
 
+def stockout_rate(tables):
+    
+    """
+    Proportion of active days that ended in a stockout.
+    """
 
+    df = tables["daily_demand"]
+    active_days = df.groupby("warehouse_id")["is_active"].sum()
+    stockouts = df.groupby("warehouse_id")["stockout_flag"].sum()
+
+    return (stockouts / active_days).rename("stockout_rate").to_frame()
+
+def safety_stock_breach_rate(tables):
+    
+    """
+    Fraction of days where received_qty was triggered by a safety‑stock breach.
+    """
+
+    shipments = tables["inter_warehouse_shipments"]
+    breaches = shipments[shipments["trigger"] == "safety_stock_breach"]\
+        .groupby("to_warehouse_id")["shipment_id"].count()
+    total_arrivals = shipments.groupby("to_warehouse_id")["shipment_id"].count()
+    rate = breaches / total_arrivals
+    return rate.rename("safety_stock_breach_rate").to_frame()
 
 class WindowedApp(object):
 
 
-    def __init__(self, ui_file_path, master, database):
+    def __init__(self, ui_file_path, master, database, forecast_model):
 
         """
         Constructor for the window. Takes as input:
@@ -73,6 +98,9 @@ class WindowedApp(object):
          - `database`: The database from which to load the data for plots and visualizations.
         
         """
+        # Stores models
+        self.forecast_model = forecast_model
+
         # Inits the window schema with pygubu
         self.builder = pygubu.Builder()
         self.builder.add_from_file(ui_file_path)
@@ -86,7 +114,9 @@ class WindowedApp(object):
         # Construct corrispondences from OIDs to warehouse id
         # useful for the interactive factory graph
         self.warehouses_oid = dict()
-
+        
+        # Bindings to database tables
+        self.database = database
         self.warehouses = database["warehouses"]
         self.warehouses_positions = dict(
             zip(self.warehouses["warehouse_id"], zip(self.warehouses["lat"], self.warehouses["lon"]))
@@ -457,7 +487,7 @@ class WindowedApp(object):
             "from_warehouse_id": from_warehouse,
             "to_warehouse_id":   to_warehouse,
             "sku_id":            sku_id,
-            "quantity":          quantity
+            "quantity":         quantity
         })
 
     def _update_optimization_treeview(self, wh):
@@ -467,9 +497,8 @@ class WindowedApp(object):
         for the currently selected warehouse.
         """
 
-        columns = ('dispatch_day', 'from_warehouse_id',
-                        'to_warehouse_id', 'sku_id', 'quantity')
-        col_headers = ('Dispatch Day', 'From', 'To', 'SKU', 'Quant.')
+        columns = ('dispatch_day', 'to_warehouse_id', 'sku_id', 'quantity')
+        col_headers = ('Dispatch Day', 'To', 'SKU', 'Quant.')
 
         tv = self.treeview
         tv["columns"] = columns
@@ -515,9 +544,22 @@ class WindowedApp(object):
         """
 
         wh_info = self.warehouses[self.warehouses["warehouse_id"] == wh]
-        msg = f"{wh_info["name"].item()} ({(wh_info["region"]).item()}) - {wh_info["size_class"].item()}"
+        msg = f"Warehouse: {wh}\nName: {wh_info["name"].item()}\nRegion: {(wh_info["region"]).item()}\nSize: {wh_info["size_class"].item()}"
         
-        self.builder.get_object('message_warehouse').config(text=msg)
+        self.builder.get_object('message_warehouse').config(
+            text=msg
+        )
+        sb = safety_stock_breach_rate(self.database)
+        metric1 = round(sb.iloc[int(wh[1:])-1].item(), ndigits=5)
+        self.builder.get_object('wh_info_stock_breach_rate').config(
+            text=f"{metric1}"
+        )
+        
+        sr = stockout_rate(self.database)
+        metric2 = round(sr.iloc[int(wh[1:])-1].item(), ndigits=5)
+        self.builder.get_object('wh_info_stockout_rate').config(
+            text=f"{metric2}"
+        )
 
 
     def on_canvas_click(self, event):
@@ -540,19 +582,27 @@ class WindowedApp(object):
 
         # Remove and set highlight with a certain delay
         self.canvas.itemconfig(oid, outline="black", width=2)
-        self.root.after(500, lambda i=oid: self.canvas.itemconfig(i, outline="", width=1))
+        self.root.after(1000, lambda i=oid: self.canvas.itemconfig(i, outline="", width=1))
 
 
     def export_optimizer_fn(self):
+        
+        wh = self.current_wh_id
         now = datetime.datetime.now().strftime("%Y%m%d_%H%M%S")    
-        file_name = f"results_{now}.xlsx"
+        file_path = f"results_{now}.xlsx"
+        selection = None
 
-        self.current_optimizations.to_excel(
-            file_name, 
-            sheet_name="Data", 
-            engine="openpyxl",
-            index=False
-        )
+        if self.export_all_optimizer:
+            selection = self.current_optimizations[self.current_optimizations["from_warehouse_id"] == wh]
+        else:
+            selection = self.current_optimizations
+            
+        selection.to_excel(
+                file_path, 
+                sheet_name="Data", 
+                engine="openpyxl",
+                index=False
+            )
 
 
     def export_warehouse_fn(self):
@@ -569,8 +619,10 @@ class WindowedApp(object):
     def export_all_optimizer_fn(self):
         self.export_all_optimizer = not self.export_all_optimizer
 
+
     def export_all_warehouse_fn(self):
         self.export_all_warehouse = not self.export_all_warehouse
+
 
     def export_all_forecast_fn(self):
         self.export_all_forecast = not self.export_all_forecast
@@ -581,10 +633,14 @@ if __name__ == "__main__":
     # Interface specification
     ui_file_path = './gui/gui.ui'
 
+    # Init models
+    # forecast_model = fc.HeteroProphet()
+
+
     # Load the database from the data folder
     database = load_tabular_dataset("./data", "./data/schema.json")
     root = tk.Tk()
     root.title("Demo")
 
-    app = WindowedApp(ui_file_path, root, database)
+    app = WindowedApp(ui_file_path, root, database, 0)
     root.mainloop()
