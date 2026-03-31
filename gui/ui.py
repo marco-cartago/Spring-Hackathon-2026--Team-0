@@ -116,6 +116,7 @@ class WindowedApp(object):
         self.warehouses_oid = dict()
         
         # Bindings to database tables
+        self.forecast = None
         self.database = database
         self.warehouses = database["warehouses"]
         self.warehouses_positions = dict(
@@ -154,6 +155,12 @@ class WindowedApp(object):
         # Inits canvas by draiwing the cities
         self._init_canvas()
 
+        # Load a precomputed forecast
+        self.forecast_df = pd.read_parquet("./data/predictions.parquet")
+        self.forecast_df["date"] = pd.to_datetime(self.forecast_df["date"])
+        self.forecast_df["warehouse_id"] = self.forecast_df["warehouse_id"].astype(str)
+        print(self.forecast_df["sku_id"].isna().sum(), "NaN sku_ids out of", len(self.forecast_df))
+
     @staticmethod
     def _project_lat_lon(lat, lon, min_lat, min_lon, range_scale_x, range_scale_y, border, sq):
         x = border + ((lon - min_lon) / range_scale_x) * sq
@@ -171,9 +178,10 @@ class WindowedApp(object):
 
         """
         # --- this is mock forecast: use historical aggregated demand ---
+        demand_col = "yhat" if "yhat" in forecast_rows.columns else "demand_qty"
         forecast_demand_df = (
-            forecast_rows.groupby("sku_id", as_index=False)["demand_qty"].sum()
-        ).rename(columns={"demand_qty": "forecast_demand_qty"})
+            forecast_rows.groupby("sku_id", as_index=False)[demand_col].sum()
+        ).rename(columns={demand_col: "forecast_demand_qty"})
 
         # --- Optional inflows (only if columns exist) ---
         received_col = "received_qty" if "received_qty" in forecast_rows.columns else None
@@ -240,8 +248,9 @@ class WindowedApp(object):
         horizon_days = 7
         wh_id = str(self.current_wh_id)
 
-        wh_df = self.daily_demand[
-            self.daily_demand["warehouse_id"].astype(str) == wh_id
+        # Only change
+        wh_df = self.forecast_df[
+            self.forecast_df["warehouse_id"].astype(str) == wh_id
         ]
         if wh_df.empty:
             msg_widget.config(text=f"No daily_demand rows for warehouse {wh_id}.")
@@ -250,6 +259,7 @@ class WindowedApp(object):
         max_date = wh_df["date"].max()
         cutoff = max_date - pd.Timedelta(days=horizon_days)
         current_day_candidates = wh_df[wh_df["date"] <= cutoff]
+
         if current_day_candidates.empty:
             msg_widget.config(
                 text=f"Not enough history in daily_demand for warehouse {wh_id} to compute a {horizon_days}-day risk window."
