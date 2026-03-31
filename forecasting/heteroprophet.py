@@ -6,7 +6,7 @@ import pandas as pd
 import polars as pl
 from prophet import Prophet
 
-from .utils import _assign_column
+from utils import _assign_column
 
 class HeteroProphet(Prophet):
     """A Prophet-Based model for skewed data.
@@ -96,7 +96,8 @@ class HeteroProphet(Prophet):
 
         # Apply stabilizer
         if 'y' not in df:
-            df = _assign_column(df, 'y', self.stabilizer(df[self.target_name]))
+            if self.target_name in df:
+                df = _assign_column(df, 'y', self.stabilizer(df[self.target_name]))
         
         if 'ds' not in df:
             df = _assign_column(df, 'ds', df[self.date_column_name])
@@ -132,7 +133,10 @@ class HeteroProphet(Prophet):
             raise ValueError("Model must be fitted before prediction.")
 
         df_prepared = self._prepare_df(df)
-        forecast = super().predict(df_prepared.to_pandas(), **kwargs)
+        forecast = super().predict(
+            df_prepared.to_pandas() if isinstance(df_prepared, pl.DataFrame) else df_prepared, 
+            **kwargs
+        )
 
         # Inverse transform safely
         for col in ['yhat', 'yhat_lower', 'yhat_upper']:
@@ -183,3 +187,4 @@ class HeteroProphet(Prophet):
 
         future = future.rename(columns={'ds': self.date_column_name})
         return future
+    
