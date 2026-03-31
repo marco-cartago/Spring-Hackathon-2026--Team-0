@@ -6,7 +6,8 @@ import pathlib
 import random
 import pandas as pd
 import numpy as np
-import time
+import openpyxl
+import datetime
 
 
 def load_tabular_dataset(base_path: str, schema_path: str) -> dict:
@@ -543,12 +544,13 @@ class WindowedApp(object):
 
 
     def export_optimizer_fn(self):
-        now = time.datetime.now().strftime("%Y%m%d_%H%M%S")    
+        now = datetime.datetime.now().strftime("%Y%m%d_%H%M%S")    
         file_name = f"results_{now}.xlsx"
 
         self.current_optimizations.to_excel(
             file_name, 
             sheet_name="Data", 
+            engine="openpyxl",
             index=False
         )
 
