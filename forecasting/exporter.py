@@ -9,6 +9,7 @@ import polars.selectors as cs
 
 import sys
 import os
+sys.path.append(os.path.join(__file__, '..'))
 
 from utils import merge_features, select_subset
 from heteroprophet import HeteroProphet
