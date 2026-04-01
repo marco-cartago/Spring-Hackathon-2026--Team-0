@@ -88,7 +88,7 @@ def safety_stock_breach_rate(tables):
 class WindowedApp(object):
 
 
-    def __init__(self, ui_file_path, master, database, forecast_model):
+    def __init__(self, ui_file_path, master, database, forecast_model, forecast_path=None, optim_path=None):
 
         """
         Constructor for the window. Takes as input:
@@ -109,6 +109,7 @@ class WindowedApp(object):
         self.root = self.builder.get_object('master', master) or master
         self.canvas = self.builder.get_object('canvas', master)
         self.treeview = self.builder.get_object('optimizer_treeview', master)
+        self.wh_info_maintab = self.builder.get_object('wh_info_maintab', master)
         self.builder.connect_callbacks(self)
         
         # Construct corrispondences from OIDs to warehouse id
@@ -129,12 +130,11 @@ class WindowedApp(object):
         self.products = database.get("products")
         self.warehouse_product_config = database.get("warehouse_product_config")
         self.current_wh_id = None
-        self._setup_sku_dropdown(master)
-        self._refresh_demand_summary()
+        # self._setup_sku_dropdown(master)
+        # self._refresh_demand_summary()
 
         # Export options
         self.export_all_optimizer = False
-        self.export_all_warehouse = False
         self.export_all_forecast = False
 
         # Warehouse syles for drawing
@@ -149,23 +149,26 @@ class WindowedApp(object):
         )
 
         # Current state of the optimisation table
+        self.optim_path = optim_path
         self.current_optimizations = None
-        self._generate_dummy_optimizations()
+        self._load_true_optimizations()
 
         # Inits canvas by draiwing the cities
         self._init_canvas()
 
         # Load a precomputed forecast
-        self.forecast_df = pd.read_parquet("./data/preds_sku_id_2023-11-1_to_2024-5-1.parquet")
+        self.forecast_df = pd.read_parquet(forecast_path)
         self.forecast_df["date"] = pd.to_datetime(self.forecast_df["date"])
         self.forecast_df["warehouse_id"] = self.forecast_df["warehouse_id"].astype(str)
         #print(self.forecast_df["sku_id"].isna().sum(), "NaN sku_ids out of", len(self.forecast_df))
+
 
     @staticmethod
     def _project_lat_lon(lat, lon, min_lat, min_lon, range_scale_x, range_scale_y, border, sq):
         x = border + ((lon - min_lon) / range_scale_x) * sq
         y = border + sq - ((lat - min_lat) / range_scale_y) * sq
         return x, y
+
 
     def _compute_forecast_demand_and_inflows(self, forecast_rows: pd.DataFrame):
         """
@@ -218,182 +221,6 @@ class WindowedApp(object):
 
         return forecast_demand_df, inflows_df
 
-    def _setup_sku_dropdown(self, master):
-        self.sku_combo = self.builder.get_object("sku_combo", master)
-        if self.products is not None and len(self.products) > 0:
-            skus = sorted(self.products["sku_id"].astype(str).unique().tolist())
-        else:
-            skus = sorted(self.daily_demand["sku_id"].astype(str).unique().tolist())
-        self.sku_combo["values"] = skus
-        if skus:
-            self.sku_combo.set(skus[0])
-        self.sku_combo.bind("<<ComboboxSelected>>", self.on_sku_selected)
-
-    def on_sku_selected(self, event=None):
-        self._refresh_demand_summary()
-
-    def _refresh_demand_summary(self):
-        msg_widget = self.builder.get_object("message_forecast", self.root)
-        sku_selected = self.sku_combo.get()
-
-        if not sku_selected:
-            msg_widget.config(text="No SKU in catalog.")
-            return
-        if self.current_wh_id is None:
-            msg_widget.config(
-                text=f"SKU {sku_selected}: select a warehouse on the map for demand risk details."
-            )
-            return
-
-        horizon_days = 7
-        wh_id = str(self.current_wh_id)
-
-        # Only change
-        wh_df = self.forecast_df[
-            self.forecast_df["warehouse_id"].astype(str) == wh_id
-        ]
-        if wh_df.empty:
-            msg_widget.config(text=f"No daily_demand rows for warehouse {wh_id}.")
-            return
-
-        max_date = wh_df["date"].max()
-        cutoff = max_date - pd.Timedelta(days=horizon_days)
-        current_day_candidates = wh_df[wh_df["date"] <= cutoff]
-
-        if current_day_candidates.empty:
-            msg_widget.config(
-                text=f"Not enough history in daily_demand for warehouse {wh_id} to compute a {horizon_days}-day risk window."
-            )
-            return
-
-        current_day = current_day_candidates["date"].max()
-        forecast_end = min(max_date, current_day + pd.Timedelta(days=horizon_days))
-
-        current_rows = wh_df[wh_df["date"] == current_day]
-        forecast_rows = wh_df[
-            (wh_df["date"] > current_day) & (wh_df["date"] <= forecast_end)
-        ]
-        if forecast_rows.empty:
-            msg_widget.config(
-                text=f"No forecast window rows from {current_day.date()} to {forecast_end.date()} for warehouse {wh_id}."
-            )
-            return
-
-        # Current stock per SKU at current_day
-        current_stock_df = (
-            current_rows.groupby("sku_id", as_index=False)["stock_qty"].last()
-        ).rename(columns={"stock_qty": "current_stock_qty"})
-
-        # Forecast demand/inflows for the horizon window.
-
-        forecast_demand_df, inflows_df = self._compute_forecast_demand_and_inflows(
-            forecast_rows
-        )
-        # print(forecast_demand_df, inflows_df)
-
-        # Combine into a risk table for all SKUs in the warehouse
-        risk_df = current_stock_df.merge(forecast_demand_df, on="sku_id", how="inner")
-        risk_df = risk_df.merge(inflows_df, on="sku_id", how="left")
-        risk_df["forecast_inflows_qty"] = risk_df["forecast_inflows_qty"].fillna(0)
-
-        # Safety stock per SKU (if available); missing => 0 (so "under safety" reduces to "projected < 0")
-        if self.warehouse_product_config is not None:
-            cfg = self.warehouse_product_config
-            cfg_wh = cfg[cfg["warehouse_id"].astype(str) == wh_id][
-                ["sku_id", "safety_stock_units"]
-            ]
-            risk_df = risk_df.merge(cfg_wh, on="sku_id", how="left")
-        else:
-            risk_df["safety_stock_units"] = 0
-
-        if "safety_stock_units" not in risk_df.columns:
-            risk_df["safety_stock_units"] = 0
-        risk_df["safety_stock_units"] = risk_df["safety_stock_units"].fillna(0)
-
-        # Projected end-of-horizon stock
-        risk_df["projected_stock_end"] = (
-            risk_df["current_stock_qty"]
-            + risk_df["forecast_inflows_qty"]
-            - risk_df["forecast_demand_qty"]
-        )
-
-        risk_df["shortage"] = risk_df["projected_stock_end"] < 0
-        risk_df["under_safety"] = risk_df["projected_stock_end"] < risk_df["safety_stock_units"]
-        risk_df["risk_score"] = (
-            risk_df["safety_stock_units"] - risk_df["projected_stock_end"]
-        ).clip(lower=0)
-
-        # Selected SKU status
-        selected_mask = risk_df["sku_id"].astype(str) == str(sku_selected)
-        selected = risk_df[selected_mask]
-        if selected.empty:
-            msg_widget.config(
-                text=f"Selected SKU {sku_selected} has no rows in daily_demand for warehouse {wh_id} (within the computed horizon)."
-            )
-            return
-        selected_row = selected.iloc[0]
-
-        projected_end = float(selected_row["projected_stock_end"])
-        safety = float(selected_row["safety_stock_units"])
-        forecast_demand = float(selected_row["forecast_demand_qty"])
-        forecast_inflows = float(selected_row["forecast_inflows_qty"])
-
-        status = "✅ OK"
-        foreground = "black"
-        if bool(selected_row["shortage"]):
-            status = "🚨 SHORTAGE"
-            foreground = "red"
-        elif pd.notna(selected_row["under_safety"]) and bool(selected_row["under_safety"]):
-            status = "⚠️ UNDER SAFETY STOCK"
-            foreground = "orange"
-
-        # Products at risk: top-N risky SKUs for this warehouse
-        top_n = 5
-        at_risk = (
-            risk_df[risk_df["risk_score"] > 0]
-            .sort_values("risk_score", ascending=False)
-            .head(top_n)
-        )
-
-        risk_lines = []
-        product_meta = {}
-        if self.products is not None and len(self.products) > 0 and not at_risk.empty:
-            top_skus = at_risk["sku_id"].astype(str).tolist()
-            prod_df = self.products[self.products["sku_id"].astype(str).isin(top_skus)]
-            if "description" in prod_df.columns:
-                for _, r in prod_df.iterrows():
-                    product_meta[str(r["sku_id"])] = str(r["description"])
-
-        for _, r in at_risk.iterrows():
-            sku = str(r["sku_id"])
-            proj = float(r["projected_stock_end"])
-            saf = float(r["safety_stock_units"])
-            if sku in product_meta:
-                risk_lines.append(f"- {sku} ({product_meta[sku]}): proj {proj:.0f} | safety {saf:.0f}")
-            else:
-                risk_lines.append(f"- {sku}: proj {proj:.0f} | safety {saf:.0f}")
-
-        horizon_text = (
-            f"Forecast horizon: {current_day.date()} → {forecast_end.date()} ({horizon_days}d window)"
-        )
-        safety_note = ""
-        if self.warehouse_product_config is None:
-            safety_note = "\nNote: warehouse_product_config not found; safety_stock assumed 0."
-
-        msg_widget.config(
-            foreground=foreground,
-            text=(
-                f"Warehouse {wh_id} | Selected SKU {sku_selected}\n"
-                f"{horizon_text}\n"
-                f"Current stock: {float(selected_row['current_stock_qty']):.0f}\n"
-                f"Forecast demand: {forecast_demand:.0f} | Expected inflows: {forecast_inflows:.0f}\n"
-                f"Projected stock end: {projected_end:.0f} | Safety stock: {safety:.0f}\n"
-                f"Status: {status}\n\n"
-                f"Top at-risk products:{'' if risk_lines else ' None'}\n"
-                + ("\n".join(risk_lines) if risk_lines else "")
-                + safety_note
-            ),
-        )
 
     def _init_canvas(self, border=40, vpad=10):
 
@@ -476,11 +303,94 @@ class WindowedApp(object):
         self._update_warehouse_tab(wh)
         self._update_forecast_tab(wh)
         self._update_optimization_treeview(wh)
+        self._update_wh_info_maintab(wh)
+
+
+    def _update_wh_info_maintab(self, wh):
+        self.wh_info_maintab.config(text=f"Selected: {wh}")
+
+
+    def _update_forecast_tab(self, wh):
+
+        """
+        Caller for updating the forecast tab.
+        """
+
+        self.current_wh_id = wh
+        self._refresh_demand_summary()
+
+
+    def _refresh_demand_summary(self):
+
+        """
+        Refreshes and builds the treeview in the forecast tab of the program.
+        """
+
+        horizon_days = 7
+        wh_id = str(self.current_wh_id)
+
+        # Only change
+        wh_df = self.forecast_df[
+            self.forecast_df["warehouse_id"].astype(str) == wh_id
+        ]
+
+        max_date = wh_df["date"].max()
+        cutoff = max_date - pd.Timedelta(days=horizon_days)
+        current_day_candidates = wh_df[wh_df["date"] <= cutoff]
+
+        current_day = current_day_candidates["date"].max()
+        forecast_end = min(max_date, current_day + pd.Timedelta(days=horizon_days))
+
+        current_rows = wh_df[wh_df["date"] == current_day]
+        forecast_rows = wh_df[
+            (wh_df["date"] > current_day) & (wh_df["date"] <= forecast_end)
+        ]
+
+        current_stock_df = (
+            current_rows.groupby("sku_id", as_index=False)["stock_qty"].last()
+        ).rename(columns={"stock_qty": "current_stock_qty"})
+
+        # Forecast demand/inflows for the horizon window.
+
+        treeview = self.builder.get_object('forecast_treeview', self.root)
+
+        columns = ('date', 'sku_id', 'yhat_lower', 'yhat', 'yhat_upper')
+        col_headers = ('Day', 'SKU', 'Lb', 'Demand', 'Ub')
+
+        treeview["columns"] = columns
+        treeview["show"] = "headings"
+
+        viz_data = forecast_rows.copy()
+        int_cols = ['yhat_lower', 'yhat', 'yhat_upper']
+        viz_data[int_cols]  = forecast_rows[int_cols].apply(lambda x: round(x))
+        viz_data.sort_values(by="yhat", ascending=False)
+        viz_data.sort_values(by="date", kind="stable")  
+
+        # Configure columns
+        for col_id, header in zip(columns, col_headers):
+            treeview.column(col_id, width=80, anchor="w")
+            treeview.heading(col_id, text=header)
+
+        # Remove any rows that are already displayed
+        for item in treeview.get_children():
+            treeview.delete(item)
+
+        treeview.tag_configure('odd',  background='#f0f0f0')
+        treeview.tag_configure('even', background='#ffffff')
+
+        filtered_wh_table = forecast_rows[forecast_rows["warehouse_id"] == wh_id]
+  
+
+        for i, (_, row) in enumerate(viz_data.iterrows()):   
+            values = tuple(row[col] for col in columns)          
+            tag = 'odd' if i % 2 else 'even'                     
+            treeview.insert(
+                parent='', index='end', iid=i, values=values, tags=(tag,))
 
     def _generate_dummy_optimizations(self,sz=100):
         
         """
-        Create a dummy DataFrame with 20 rows that mimics an
+        Create a dummy DataFrame with sz rows that mimics an
         optimization request:
         dispatch_day | from_warehouse_id | to_warehouse_id | sku_id | quantity
         """
@@ -500,6 +410,9 @@ class WindowedApp(object):
             "sku_id":            sku_id,
             "quantity":         quantity
         })
+
+    def _load_true_optimizations(self):
+        self.current_optimizations = pd.read_csv(self.optim_path)
 
     def _update_optimization_treeview(self, wh):
 
@@ -536,16 +449,6 @@ class WindowedApp(object):
             tag = 'odd' if i % 2 else 'even'                     
             self.treeview.insert(
                 parent='', index='end', iid=i, values=values, tags=(tag,))
-
-
-    def _update_forecast_tab(self, wh):
-
-        """
-        Caller for updating the forecast tab.
-        """
-
-        self.current_wh_id = wh
-        self._refresh_demand_summary()
 
 
     def _update_warehouse_tab(self, wh):
@@ -597,61 +500,78 @@ class WindowedApp(object):
 
 
     def export_optimizer_fn(self):
-        
+
+        """
+        Exports the results of running the optimizer to an excel spreadsheet.
+        If the flag export_all is selected the wole dataframe is selected, 
+        otherwise only the current selected warehouse is exported
+        """
+
         wh = self.current_wh_id
         now = datetime.datetime.now().strftime("%Y%m%d_%H%M%S")    
-        file_path = f"results_{now}.xlsx"
+        file_path = f"optimizer_results_{now}.xlsx"
         selection = None
 
-        if self.export_all_optimizer:
+        if not self.export_all_optimizer:
             selection = self.current_optimizations[self.current_optimizations["from_warehouse_id"] == wh]
         else:
             selection = self.current_optimizations
             
-        selection.to_excel(
-                file_path, 
-                sheet_name="Data", 
-                engine="openpyxl",
-                index=False
-            )
-
-
-    def export_warehouse_fn(self):
-        # example: update message widget
-        msg = "Warehouse exported to Excel (example)."
-        self.builder.get_object('message_warehouse').config(text=msg)
+        selection.to_excel(file_path, sheet_name="Data", engine="openpyxl", index=False)
 
 
     def export_forecast_fn(self):
-        # your forecast message widget id is message6 in the .ui
-        self.builder.get_object('message_forecast').config(text=msg)
+
+        """
+        Exports the results of running the forecaster to an excel spreadsheet.
+        If the flag export_all is selected the wole dataframe is selected, 
+        otherwise only the current selected warehouse is exported
+        """
+
+        wh = self.current_wh_id
+        now = datetime.datetime.now().strftime("%Y%m%d_%H%M%S")    
+        file_path = f".forecast_results_{now}.xlsx"
+        selection = None
+        fdf = self.forecast_df[['date', 'sku_id', 'yhat_lower', 'yhat', 'yhat_upper']]
+
+        if not self.export_all_forecast:
+            selection = fdf[fdf["warehouse_id"] == wh]
+        else:
+            selection = fdf
+            
+        selection.to_excel(file_path, sheet_name="Data", engine="openpyxl", index=False)
 
 
     def export_all_optimizer_fn(self):
         self.export_all_optimizer = not self.export_all_optimizer
 
 
-    def export_all_warehouse_fn(self):
-        self.export_all_warehouse = not self.export_all_warehouse
-
-
     def export_all_forecast_fn(self):
         self.export_all_forecast = not self.export_all_forecast
 
-
-if __name__ == "__main__":
+def main():
 
     # Interface specification
     ui_file_path = './gui/gui.ui'
 
-    # Init models
-    # forecast_model = fc.HeteroProphet()
-
-
     # Load the database from the data folder
-    database = load_tabular_dataset("./data", "./data/schema.json")
+    database = load_tabular_dataset(
+        "./data", 
+        "./data/schema.json"
+    )
+    
     root = tk.Tk()
-    root.title("Demo")
-
-    app = WindowedApp(ui_file_path, root, database, 0)
+    root.title("Dashboard")
+    app = WindowedApp(
+        ui_file_path, 
+        root, 
+        database, 
+        0,        
+        forecast_path = "./data/preds_sku_id_2023-11-1_to_2024-5-1.parquet",
+        optim_path = "./data/optimized_shipments.csv"
+    )
     root.mainloop()
+
+
+if __name__ == "__main__":
+    main()
