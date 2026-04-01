@@ -1,0 +1,96 @@
+\documentclass[12pt,a4paper]{article}
+\usepackage[utf8]{inputenc}
+\usepackage{geometry}
+\usepackage{graphicx}
+\usepackage{hyperref}
+\geometry{margin=1in}
+
+\title{Spring-Hackathon-2026}
+\author{Team: \textbackslash0}
+\date{April 2026}
+
+\begin{document}
+
+\maketitle
+
+\section{Objective}
+
+The objective of this project is to build a decision-support platform for demand forecasting and inter-warehouse shipment management. We developed a dynamic interface that provides a proactive supply chain strategy. Our solution integrates machine learning driven demand predictions with mathematical optimization to minimize stockouts and optimize logistics across the distribution network.
+
+\section{Activities}
+    We structured the development workflow into three core modules:
+    \begin{itemize}
+    \item \textbf{Demand Forecasting}
+    A predictive model to predict the future demand.
+    \item \textbf{Optimization Engine}
+    
+    A solver designed to suggest shipments within the network.
+    \item \textbf{Interactive Dashboard}
+    A visual interface to have an overview of the network.
+    \end{itemize}
+
+\subsection{Demand Forecasting}
+
+Our forecasting module utilizes the \texttt{Prophet} library to predict demand quantity product by product, warehouse by warehouse.
+
+The model includes dataframe data, such as seasonality, holidays, weather conditions and promotions. To address heteroscedasticity, we developed a customized \texttt{HeteroProphet} class. This allowed us to optimize the model's response and generate more accurate confidence intervals. 
+
+We don't model a single forecast but 1,000 independent models, one for each product-warehouse pair. We evaluated their performance against an \texttt{ARIMA} baseline, achieving significant improvements in both MAE and MAPE metrics. Further details about the model can be found inside the \texttt{heteroprophet\_eval.ipynb} inside the \texttt{test} folder.
+
+\subsection{Optimization Engine}
+
+By analyzing the dataset, we identified that current shipment management follows a reactive approach: the shipments are only activated when stock falls below a fixed threshold. This logic fails to predict future demand peaks and delivery lead times, increasing the risk of both stockouts and excess inventory.
+
+To overcome this, we developed an Optimization Engine that exploits our forecasting module to implement a proactive strategy. The solver takes as inputs the demand forecasts and real-time warehouse status in order to calculate an optimal shipment plan. 
+
+\subsubsection{Mathematical Optimization Model}
+
+The model minimizes the total cost $Z$, where the dominant term is the penalty for unmet demand, effectively forcing the model to prioritize service levels above all else.
+
+\begin{equation}
+\min Z = \sum_{t \in T} \sum_{w_1, w_2} (D_{w1,w2} \cdot K \cdot Tr_{w1,w2,t} + F \cdot X_{w1,w2,t}) + \sum_{w,p,t} (\alpha \cdot U_{w,p,t} + \beta \cdot S_{w,p,t})
+\end{equation}
+
+Where:
+\begin{itemize}
+    \item $D$: Distance, $K$: Cost per KM, $Tr$: Number of trucks (Integer).
+    \item $F$: Fixed dispatch cost, $X$: Binary dispatch flag.
+    \item $\alpha$: Unmet demand multiplier ($10^6$), $U$: Unmet quantity.
+    \item $\beta$: Safety stock multiplier, $S$: Shortfall quantity.
+\end{itemize}
+
+
+\subsection{Graphical User Interface}
+
+
+This (demo) application provides a graphical interface for monitoring warehouse health, forecasting inventory , and managing inter-warehouse shipments. Built with a focus on supply chain resilience, the dashboard allows operators to visualize their network, identify imminent stockouts, and export actionable reporting data.
+
+The keyfeatures of the GUI are:
+\begin{itemize}
+    \item \textbf{Interactive Network Map:} A dynamically generated 2D canvas that projects warehouse locations using latitude/longitude coordinates. Warehouses are scaled and color-coded by size class, with active shipment routes visualized as connecting edges.
+    \item \textbf{Real-Time KPI Engine:} Automatically calculates critical operational metrics for any selected warehouse, including \textbf{Stockout Rates} and \textbf{Safety Stock} Breach Rates** 
+    \item \textbf{Assessment:}  Integrates with precomputed Machine Learning forecasts to predict demand. It flags SKUs facing imminent shortages or dropping below safety stock levels.
+     \item \textbf{Optimization Engine (Preview):} A grid view designed to display recommended inter-warehouse shipments to balance inventory efficiently across the network.
+      \item \textbf{One-Click Excel Reporting:} Built-in export functionality allowing users to download comprehensive warehouse KPI reports and forecast data directly to \texttt{.xlsx} files for offline analysis and presentations.
+
+\end{itemize}
+
+
+
+\section{Limitations}
+
+Currently the system is limited by:
+\begin{itemize}
+\item The absence of strong predictors of the demand, so it can only rely on historical trends. 
+\item The optimizer is not validated by a distribution chain expert. 
+\item The prototype works on precomputed data and is not online, both for the predictions and the optimizations.
+
+\end{itemize}
+\section{Conclusions}
+
+In conclusion, our platform transforms a traditional supply chain management into a visualisation interface. By integrating demand forecasting with an Optimization Engine, the system identifies trends and suggests proactive actions to minimize costs and stockouts.
+
+Furthermore, the project architecture ensures scalability and flexibility, allowing for future integration, such as: including more sophisticated forecasting models, a more complex optimization logic, the possibility for performing actual online learning
+
+
+\end{document}
