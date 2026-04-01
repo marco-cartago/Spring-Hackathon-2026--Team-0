@@ -512,7 +512,7 @@ class WindowedApp(object):
         file_path = f"optimizer_results_{now}.xlsx"
         selection = None
 
-        if self.export_all_optimizer:
+        if not self.export_all_optimizer:
             selection = self.current_optimizations[self.current_optimizations["from_warehouse_id"] == wh]
         else:
             selection = self.current_optimizations
@@ -530,11 +530,11 @@ class WindowedApp(object):
 
         wh = self.current_wh_id
         now = datetime.datetime.now().strftime("%Y%m%d_%H%M%S")    
-        file_path = f"forecast_results_{now}.xlsx"
+        file_path = f".forecast_results_{now}.xlsx"
         selection = None
         fdf = self.forecast_df[['date', 'sku_id', 'yhat_lower', 'yhat', 'yhat_upper']]
 
-        if self.export_all_optimizer:
+        if not self.export_all_forecast:
             selection = fdf[fdf["warehouse_id"] == wh]
         else:
             selection = fdf
@@ -550,12 +550,9 @@ class WindowedApp(object):
         self.export_all_forecast = not self.export_all_forecast
 
 def main():
+
     # Interface specification
     ui_file_path = './gui/gui.ui'
-
-    # Init models
-    # forecast_model = fc.HeteroProphet()
-
 
     # Load the database from the data folder
     database = load_tabular_dataset(
@@ -564,8 +561,7 @@ def main():
     )
     
     root = tk.Tk()
-    root.title("Demo")
-
+    root.title("Dashboard")
     app = WindowedApp(
         ui_file_path, 
         root, 
