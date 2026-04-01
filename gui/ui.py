@@ -530,9 +530,9 @@ class WindowedApp(object):
 
         wh = self.current_wh_id
         now = datetime.datetime.now().strftime("%Y%m%d_%H%M%S")    
-        file_path = f".forecast_results_{now}.xlsx"
+        file_path = f"forecast_results_{now}.xlsx"
         selection = None
-        fdf = self.forecast_df[['date', 'sku_id', 'yhat_lower', 'yhat', 'yhat_upper']]
+        fdf = self.forecast_df[['date', 'warehouse_id', 'sku_id', 'yhat_lower', 'yhat', 'yhat_upper']]
 
         if not self.export_all_forecast:
             selection = fdf[fdf["warehouse_id"] == wh]

@@ -1,31 +1,52 @@
 # Team \0 – Novalia & Cybertech Challenge
+## Predict, Plan, Deliver – Reinventing the Supply Chain with AI
+## Spring Hackathon 2026 – AI Ecosystem, Trieste
 
-Predict, Plan, Deliver – Reinventing the Supply Chain with AI
-Spring Hackathon 2026 – AI Ecosystem, Trieste
+### Description
 
-## Description
+The objective of this project is to build a decision-support platform for demand forecasting and inter-warehouse shipment management. We developed a dynamic interface that provides a proactive supply chain strategy. Our solution integrates machine learning driven demand predictions with mathematical optimization to minimize stockouts and optimize logistics across the distribution network.
 
-This repository holds the end‑to‑end solution proposal for the Novalia & Cybertech supply‑chain challenge.
+***
 
+### Instructions
 
-## Build and run!
-
-The project runs on python 3.13, before running install the required dependencies:
+Run the following commands to run the project in an isolated enviroment.
 
 ```bash
-pip install -r requirements.txt
+python3 -m venv hackathon
+source hackathon/bin/activate
+pip install --upgrade pip
+# This command installs all the python library automatically
+pip install .
 ```
 
-Inside the `data` folder should be contained the raw `.parquet` files and the schema specification.
-For executing the gui run from the base folder
+Check that the `data` folders contains all the the raw `.parquet` files and the schema specification.
 
+## Running the Project
+
+### Python Interface & Demos
+
+To run directly the interactive dashbord, use:
 ```bash
 python ./gui/ui.py
 ```
 
-Alternatively the `uv` package manager tool can be used
+Use `uv` to run forecasting and the GUI
 
 ```{bash}
+cd forecasting
+uv run exporter.py 
+cd ..
 uv run ./gui/ui.py
-uv run 
 ```
+Run `heteroprophet_eval.ipynb` to check the model and the `heteroprophet_eval.ipynb` to verify the exportation.
+
+***
+### Use of AI
+
+The collaborators have utilized LLMs from the free tier plans, such as Gemini and ChatGPT, as tools to debug and improve code, maintaining a responsible and critical perspective.
+
+
+### Contributions
+
+Alessandro, Giovanni, Mai, Marco, Nicola
