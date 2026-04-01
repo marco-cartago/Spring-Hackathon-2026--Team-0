@@ -1,0 +1,94 @@
+{
+  "warehouses.parquet": {
+    "description": "One row per warehouse. Ten sites across northern Italy.",
+    "fields": {
+      "warehouse_id":      { "type": "string",  "nullable": false, "description": "Warehouse identifier (W01–W10)." },
+      "name":              { "type": "string",  "nullable": false, "description": "Warehouse name." },
+      "city":              { "type": "string",  "nullable": false, "description": "Italian city." },
+      "region":            { "type": "string",  "nullable": false, "description": "Region code (FVG, VEN, LOM, PIE, EMR, LAZ)." },
+      "lat":               { "type": "float32", "nullable": false, "description": "Latitude, decimal degrees (WGS-84)." },
+      "lon":               { "type": "float32", "nullable": false, "description": "Longitude, decimal degrees (WGS-84)." },
+      "size_class":        { "type": "string",  "nullable": false, "description": "L = production hub, M = regional distribution centre, S = satellite depot." },
+      "floor_area_m2":     { "type": "int32",   "nullable": false, "description": "Floor area in square metres." },
+      "max_storage_units": { "type": "int32",   "nullable": false, "description": "Storage capacity in units." },
+      "num_docks":         { "type": "int8",    "nullable": false, "description": "Number of loading docks." }
+    }
+  },
+  "products.parquet": {
+    "description": "One row per SKU. 100 products across four B2B categories.",
+    "fields": {
+      "sku_id":                { "type": "string",  "nullable": false, "description": "Product identifier (A001–A030, B001–B030, C001–C020, D001–D020)." },
+      "category":              { "type": "string",  "nullable": false, "description": "A = Industrial Components, B = Processing Chemicals, C = Packaging Materials, D = Spare Parts / MRO." },
+      "subcategory":           { "type": "string",  "nullable": false, "description": "Subcategory code (A1–A3, B1–B3, C1–C3, D1–D2)." },
+      "description":           { "type": "string",  "nullable": false, "description": "Product label." },
+      "unit_cost_eur":         { "type": "float32", "nullable": false, "description": "Unit cost in EUR." },
+      "unit_weight_kg":        { "type": "float32", "nullable": false, "description": "Unit weight in kg." },
+      "perishable":            { "type": "bool",    "nullable": false, "description": "True if the product has a finite shelf life." },
+      "shelf_life_days":       { "type": "int16",   "nullable": true,  "description": "Shelf life in days. Null for non-perishable products." },
+      "base_popularity_class": { "type": "string",  "nullable": false, "description": "Demand tier: Low, Medium, or High." },
+      "weather_sensitivity":   { "type": "float32", "nullable": false, "description": "Scales demand by (weather_goodness − 0.6). Positive = demand rises in good weather; negative = demand rises in bad weather." }
+    }
+  },
+  "warehouse_distances.parquet": {
+    "description": "One row per ordered warehouse pair (90 rows, no self-loops).",
+    "fields": {
+      "from_warehouse_id": { "type": "string",  "nullable": false, "description": "Origin warehouse." },
+      "to_warehouse_id":   { "type": "string",  "nullable": false, "description": "Destination warehouse." },
+      "distance_km":       { "type": "float32", "nullable": false, "description": "Great-circle distance in km (Haversine formula)." },
+      "lead_time_days":    { "type": "int8",    "nullable": false, "description": "Transit time in days: <100 km → 1, <400 km → 2, <800 km → 3, ≥800 km → 4." }
+    }
+  },
+  "warehouse_product_config.parquet": {
+    "description": "One row per (warehouse, SKU) pair (1 000 rows). Inventory parameters for each combination.",
+    "fields": {
+      "warehouse_id":            { "type": "string", "nullable": false, "description": "Warehouse identifier." },
+      "sku_id":                  { "type": "string", "nullable": false, "description": "SKU identifier." },
+      "production_rate_per_day": { "type": "int32",  "nullable": false, "description": "Units produced per day. Zero means no local production." },
+      "safety_stock_units":      { "type": "int32",  "nullable": false, "description": "Target stock floor. A replenishment from another warehouse is triggered when stock falls below reorder_point_units, aiming to restore this level." },
+      "reorder_point_units":     { "type": "int32",  "nullable": false, "description": "Stock level that triggers a replenishment request. Always less or equal than safety_stock_units." },
+      "initial_stock_units":     { "type": "int32",  "nullable": false, "description": "Stock on day 1. Zero for cold-start products." },
+      "active_from_day":         { "type": "int16",  "nullable": false, "description": "First day this (warehouse, SKU) pair is active (1-based). Greater than 1 for cold-start products." },
+      "active_to_day":           { "type": "int16",  "nullable": true,  "description": "Last active day, inclusive. Null means the pair is active through the end of the dataset." }
+    }
+  },
+  "daily_demand.parquet": {
+    "description": "One row per (warehouse, SKU, day) — 1 500 000 rows. All columns except the identifiers and calendar fields are null when is_active is false.",
+    "fields": {
+      "date":                    { "type": "date32", "nullable": false, "description": "Calendar date (2020-01-06 to 2024-02-17)." },
+      "day_index":               { "type": "int16",  "nullable": false, "description": "Day number: 1 = 2020-01-06, 1500 = 2024-02-17." },
+      "warehouse_id":            { "type": "string", "nullable": false, "description": "Warehouse identifier." },
+      "sku_id":                  { "type": "string", "nullable": false, "description": "SKU identifier." },
+      "is_active":               { "type": "bool",   "nullable": false, "description": "False before a product launches (cold-start) or after it is discontinued. All columns below are null when false." },
+      "stock_qty":               { "type": "int32",  "nullable": true,  "description": "End-of-day stock in units. Null when is_active=false or during a sensor/ERP outage." },
+      "demand_qty":              { "type": "int32",  "nullable": true,  "description": "Units requested by local clients. Null when is_active=false or during a sensor outage." },
+      "local_client_sales_qty":  { "type": "int32",  "nullable": true,  "description": "Units sold to local clients: min(demand_qty, available stock). Null when is_active=false or during a sensor outage." },
+      "unmet_demand_qty":        { "type": "int32",  "nullable": true,  "description": "Units that could not be fulfilled: demand_qty − local_client_sales_qty. Null when is_active=false or during a sensor outage." },
+      "stockout_flag":           { "type": "bool",   "nullable": true,  "description": "True if and only if unmet_demand_qty > 0. Null when is_active=false or during a sensor outage." },
+      "production_qty":          { "type": "int32",  "nullable": true,  "description": "Units produced. Null when is_active=false." },
+      "received_qty":            { "type": "int32",  "nullable": true,  "description": "Units received from other warehouses on this day. Null when is_active=false." },
+      "shipped_to_network_qty":  { "type": "int32",  "nullable": true,  "description": "Units dispatched to other warehouses on this day (replenishments + rebalancing). Null when is_active=false." },
+      "unit_cost_eur":           { "type": "float32","nullable": true,  "description": "Unit cost in EUR. Null when is_active=false." },
+      "promotion_active":        { "type": "bool",   "nullable": true,  "description": "True if a promotion is active at this warehouse on this day. Null when is_active=false or due to a reporting delay." },
+      "weather_goodness":        { "type": "float32","nullable": true,  "description": "Weather index in [0, 1]: 1 = ideal, 0 = severe. Null due to a reporting delay." },
+      "day_of_week":             { "type": "int8",   "nullable": false, "description": "0 = Monday, 6 = Sunday." },
+      "week_of_year":            { "type": "int8",   "nullable": false, "description": "ISO week number (1–53)." },
+      "month":                   { "type": "int8",   "nullable": false, "description": "1 = January, 12 = December." },
+      "is_holiday":              { "type": "bool",   "nullable": false, "description": "True on Italian national holidays." },
+      "lead_time_incoming_days": { "type": "int8",   "nullable": true,  "description": "Average lead time in days of shipments that arrived here for this SKU today. Null when none arrived." }
+    }
+  },
+  "inter_warehouse_shipments.parquet": {
+    "description": "One row per inter-warehouse transfer. Join on to_warehouse_id + sku_id + arrival_day = daily_demand.warehouse_id + sku_id + day_index to link to received_qty.",
+    "fields": {
+      "shipment_id":       { "type": "string", "nullable": false, "description": "UUID for this shipment." },
+      "dispatch_day":      { "type": "int16",  "nullable": false, "description": "Day the shipment left the source warehouse." },
+      "arrival_day":       { "type": "int16",  "nullable": false, "description": "Day the shipment arrived. Always > dispatch_day." },
+      "from_warehouse_id": { "type": "string", "nullable": false, "description": "Source warehouse." },
+      "to_warehouse_id":   { "type": "string", "nullable": false, "description": "Destination warehouse." },
+      "sku_id":            { "type": "string", "nullable": false, "description": "Product transferred." },
+      "quantity":          { "type": "int32",  "nullable": false, "description": "Units transferred." },
+      "trigger":           { "type": "string", "nullable": false, "description": "'safety_stock_breach': stock at destination fell below reorder_point_units. 'rebalancing': hub pushing excess stock to a satellite every 7 days." },
+      "unit_cost_eur":     { "type": "float32","nullable": false, "description": "Unit cost in EUR at the source on the dispatch day." }
+    }
+  }
+}
