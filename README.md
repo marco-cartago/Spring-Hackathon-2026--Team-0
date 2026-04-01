@@ -22,3 +22,10 @@ For executing the gui run from the base folder
 ```bash
 python ./gui/ui.py
 ```
+
+Alternatively the `uv` package manager tool can be used
+
+```{bash}
+uv run ./gui/ui.py
+uv run 
+```

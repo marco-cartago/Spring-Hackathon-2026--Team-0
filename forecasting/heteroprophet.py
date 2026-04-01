@@ -9,7 +9,7 @@ from prophet import Prophet
 import sys
 import os
 
-from .utils import _assign_column, merge_features, select_subset
+from utils import _assign_column, merge_features, select_subset
 
 class HeteroProphet(Prophet):
     """A Prophet-Based model for skewed data.

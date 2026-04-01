@@ -17,3 +17,6 @@ dependencies = [
     "statsmodels>=0.14.6",
     "zstandard>=0.25.0",
 ]
+
+[tool.setuptools]
+packages = []
