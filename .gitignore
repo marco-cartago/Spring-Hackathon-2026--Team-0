@@ -2,3 +2,6 @@
 data/
 ./.venv/
 */__pycache__/*
+slides.md
+slides.pdf
+*.png
