@@ -10,8 +10,8 @@ import polars.selectors as cs
 import sys
 import os
 
-from .utils import merge_features, select_subset
-from .heteroprophet import HeteroProphet
+from utils import merge_features, select_subset
+from heteroprophet import HeteroProphet
 
 def export(demand_extended: pl.DataFrame,
            ids: list[str] | str = 'all', 
@@ -309,7 +309,7 @@ def export2(demand_extended: pl.DataFrame,
     return export_df
 
 
-if __name__ == '__main__':
+if __name__ == '__main__':  
     demand = pl.read_parquet('../data/daily_demand.parquet')
     demand = demand.with_columns(
         pl.col('sku_id').cast(pl.String)
