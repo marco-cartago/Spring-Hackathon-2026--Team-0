@@ -8,6 +8,7 @@ from prophet import Prophet
 
 import sys
 import os
+sys.path.append(os.path.join(__file__, '..'))
 
 from utils import _assign_column, merge_features, select_subset
 
